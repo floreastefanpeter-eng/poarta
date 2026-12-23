@@ -211,7 +211,8 @@ local function decide(station: Station, entry: Entry, verdict: Types.Verdict)
 	end
 	local outcome = session:decide(verdict, Duty.streak(operator))
 	Duty.process(operator, entry.case, outcome, session.bribeTaken)
-	Net.sendAll("Stamp", station.id, verdict)
+	-- everyone nearby sees how the traveler takes it, player or not
+	Net.sendAll("Stamp", station.id, verdict, entry.model or (entry.player and entry.player.Character))
 	closeCase(station)
 
 	if entry.kind == "Player" then
@@ -356,6 +357,7 @@ function Stations.operate(player: Player, id: string)
 	root.CFrame = station.refs.operator + Vector3.new(0, 3, 0)
 	station.operator = player
 	player:SetAttribute("Station", id)
+	Duty.assignGoal(player)
 	publish(station)
 	if station.session then
 		openSession(station) -- a colleague left in the middle of an inspection

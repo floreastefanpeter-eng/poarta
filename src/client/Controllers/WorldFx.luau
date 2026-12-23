@@ -3,6 +3,7 @@
 -- barrier arms, driving vehicles, lamps at dusk, weather, screens, camera.
 
 local CollectionService = game:GetService("CollectionService")
+local Debris = game:GetService("Debris")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -334,6 +335,20 @@ end
 
 -- ── Camera at the booth ─────────────────────────────────────────────────────
 
+local BOOTH_FOV = 62
+local HEAD = 4.6 -- studs above the window marker
+local HEAD_ON_SCREEN = 0.24 -- share of the screen above the traveler's head
+
+-- The desk covers the lower half of the screen, so the camera looks down far
+-- enough to put the traveler's face in the free part above it.
+local function aim(from: CFrame, head: Vector3): CFrame
+	local offset = head - from.Position
+	local elevation = math.atan2(offset.Y, Vector3.new(offset.X, 0, offset.Z).Magnitude)
+	local above = math.atan((0.5 - HEAD_ON_SCREEN) * 2 * math.tan(math.rad(BOOTH_FOV / 2)))
+	local flat = Vector3.new(from.LookVector.X, 0, from.LookVector.Z)
+	return CFrame.lookAt(from.Position, from.Position + flat) * CFrame.Angles(elevation - above, 0, 0)
+end
+
 local function boothCamera()
 	local function apply()
 		local camera = workspace.CurrentCamera
@@ -344,9 +359,11 @@ local function boothCamera()
 		local station = if id then stations:FindFirstChild(id) else nil
 		local mark = if station then station:WaitForChild("Camera", 5) :: BasePart? else nil
 		local character = player.Character
-		if mark then
+		if mark and station then
+			local window = station:FindFirstChild("Window") :: BasePart?
+			local view = if window then aim(mark.CFrame, window.Position + Vector3.new(0, HEAD, 0)) else mark.CFrame
 			camera.CameraType = Enum.CameraType.Scriptable
-			Kit.tween(camera, 0.5, { CFrame = mark.CFrame, FieldOfView = 62 }, Enum.EasingStyle.Sine)
+			Kit.tween(camera, 0.5, { CFrame = view, FieldOfView = BOOTH_FOV }, Enum.EasingStyle.Sine)
 		else
 			camera.CameraType = Enum.CameraType.Custom
 			camera.FieldOfView = 70
@@ -369,6 +386,47 @@ local function boothCamera()
 		task.wait(0.2)
 		apply()
 	end)
+end
+
+-- ── What travelers say when they hear the verdict ───────────────────────────
+
+local REACTIONS = 5
+
+-- Picked at random on purpose: the words never tell whether you were right.
+local function react(model: Model, verdict: string)
+	local anchor = model:FindFirstChild("Head", true) or model.PrimaryPart
+	if not anchor or not anchor:IsA("BasePart") then
+		return
+	end
+	local key = `reaction.{verdict}.{math.random(REACTIONS)}`
+	local bubble: BillboardGui = Kit.new("BillboardGui", {
+		Name = "Reaction",
+		Adornee = anchor,
+		Size = UDim2.fromOffset(240, 60),
+		StudsOffsetWorldSpace = Vector3.new(0, 2.4, 0),
+		MaxDistance = 60,
+		AlwaysOnTop = true,
+		Parent = player:WaitForChild("PlayerGui"),
+	})
+	Kit.new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.fromScale(0.5, 1),
+		AutomaticSize = Enum.AutomaticSize.XY,
+		BackgroundColor3 = Kit.Color.paper,
+		Parent = bubble,
+	}, {
+		Kit.corner(10),
+		Kit.pad(12, 7),
+		Kit.new("TextLabel", {
+			AutomaticSize = Enum.AutomaticSize.XY,
+			BackgroundTransparency = 1,
+			Text = Locale.t(key),
+			TextSize = 18,
+			FontFace = Kit.Font.body,
+			TextColor3 = Kit.Color.paperInk,
+		}),
+	})
+	Debris:AddItem(bubble, 3)
 end
 
 -- ── Alarms and incidents ────────────────────────────────────────────────────
@@ -414,7 +472,10 @@ local function events()
 			Sounds.play("bad")
 		end
 	end)
-	Net.listen("Stamp", function(id: string, verdict: string)
+	Net.listen("Stamp", function(id: string, verdict: string, model: Model?)
+		if model then
+			react(model, verdict)
+		end
 		local station = stations:FindFirstChild(id)
 		local window = station and station:FindFirstChild("Window")
 		if window and Store.station() ~= id then

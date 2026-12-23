@@ -55,8 +55,26 @@ export type Handlers = {
 	onFlag: ((flag: string) -> ())?,
 	onTap: ((docId: string) -> ())?, -- UV lamp: the whole card is the target
 	uvResult: string?, -- "ok" | "fake"
-	today: number?,
 }
+
+-- Fields that must agree between documents. Pointing at one lights up the
+-- others, so the eye knows where to look. It never says whether they match.
+local TWINS = { name = true, number = true, expires = true }
+local TWIN_COLOR = Color3.fromRGB(255, 214, 84)
+
+local function lightTwins(card: Instance, field: string, on: boolean)
+	local desk = card.Parent
+	if not desk then
+		return
+	end
+	for _, other in desk:GetChildren() do
+		local row = other:FindFirstChild("Field_" .. field)
+		if row and row:IsA("TextButton") and not row:GetAttribute("Marked") then
+			row.BackgroundColor3 = TWIN_COLOR
+			row.BackgroundTransparency = if on then 0.45 else 1
+		end
+	end
+end
 
 function DocumentCard.new(doc: Types.Document, handlers: Handlers): Frame
 	local spec = Documents.Specs[doc.kind]
@@ -105,6 +123,7 @@ function DocumentCard.new(doc: Types.Document, handlers: Handlers): Frame
 			Kit.stroke(MARK, 2).Parent = button
 			button.BackgroundColor3 = MARK
 			button.BackgroundTransparency = 0.86
+			button:SetAttribute("Marked", true)
 		end
 		if handlers.onFlag then
 			local onFlag = handlers.onFlag
@@ -124,16 +143,25 @@ function DocumentCard.new(doc: Types.Document, handlers: Handlers): Frame
 		local beside = photo ~= nil and index <= 3
 		local left = if beside then 100 else 6
 		local row = target(doc.kind .. "." .. field.name, {
+			Name = "Field_" .. field.name,
 			Position = UDim2.fromOffset(left, y),
 			Size = UDim2.new(1, -left - 6, 0, rowHeight - 2),
 		})
-		Kit.label(Locale.t("field." .. field.name), 13, {
+		Kit.label(Locale.t("field." .. field.name), 14, {
 			Position = UDim2.fromOffset(4, 1),
 			Size = UDim2.new(1, -8, 0, 14),
 			TextColor3 = ink,
-			TextTransparency = 0.25,
+			TextTransparency = 0.15,
 			Parent = row,
 		})
+		if TWINS[field.name] then
+			row.MouseEnter:Connect(function()
+				lightTwins(card, field.name, true)
+			end)
+			row.MouseLeave:Connect(function()
+				lightTwins(card, field.name, false)
+			end)
+		end
 		local value = doc.fields[field.name]
 		Kit.label(if value == nil then "" else Locale.value(field.format, value), 17, {
 			Position = UDim2.fromOffset(4, 15),
@@ -188,7 +216,7 @@ function DocumentCard.new(doc: Types.Document, handlers: Handlers): Frame
 		local onTap = handlers.onTap
 		local cover: TextButton = new("TextButton", {
 			Size = UDim2.fromScale(1, 1),
-			BackgroundColor3 = Color3.fromRGB(104, 70, 220),
+			BackgroundColor3 = Kit.Color.uv,
 			BackgroundTransparency = 0.72,
 			ZIndex = 5,
 			Parent = card,

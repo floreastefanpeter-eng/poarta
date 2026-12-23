@@ -52,8 +52,9 @@ local Store = {
 	case = nil :: Types.CaseView?,
 	traveler = nil :: TravelerState?,
 	daily = nil :: any,
+	goal = nil :: { id: string, target: number, progress: number, done: boolean }?,
 	-- fired as (what) with what = "phase" | "profile" | "city" | "case" |
-	-- "traveler" | "role" | "station" | "daily"
+	-- "traveler" | "role" | "station" | "daily" | "goal"
 	Changed = Signal.new(),
 }
 
@@ -120,6 +121,10 @@ function Store.start()
 	Net.listen("DailyState", function(payload)
 		Store.daily = payload
 		changed("daily")
+	end)
+	Net.listen("Goal", function(payload)
+		Store.goal = payload
+		changed("goal")
 	end)
 	player:GetAttributeChangedSignal("Role"):Connect(function()
 		changed("role")

@@ -8,21 +8,27 @@ local TweenService = game:GetService("TweenService")
 
 local Kit = {}
 
+-- One rule for the whole interface: what you READ is on paper, what you PRESS
+-- is dark or colored. Nothing else gets a box.
 Kit.Color = {
-	ink = Color3.fromRGB(13, 18, 24), -- behind everything
-	panel = Color3.fromRGB(23, 30, 39),
-	raised = Color3.fromRGB(36, 46, 58),
+	ink = Color3.fromRGB(12, 16, 22),
+	panel = Color3.fromRGB(24, 31, 40), -- quiet buttons
+	raised = Color3.fromRGB(44, 54, 66),
 	line = Color3.fromRGB(58, 72, 88),
-	text = Color3.fromRGB(233, 237, 240),
-	muted = Color3.fromRGB(156, 170, 183),
-	amber = Color3.fromRGB(226, 160, 46), -- the color of the barrier
-	good = Color3.fromRGB(58, 142, 92),
-	goodText = Color3.fromRGB(116, 208, 152),
-	bad = Color3.fromRGB(178, 54, 48),
-	badText = Color3.fromRGB(242, 130, 120),
-	warnText = Color3.fromRGB(244, 196, 104),
-	paper = Color3.fromRGB(236, 230, 214),
-	paperInk = Color3.fromRGB(40, 38, 34),
+	text = Color3.fromRGB(240, 243, 245),
+	muted = Color3.fromRGB(178, 189, 199),
+	amber = Color3.fromRGB(238, 168, 44), -- the color of the barrier
+	good = Color3.fromRGB(38, 128, 80),
+	goodText = Color3.fromRGB(122, 216, 160),
+	warn = Color3.fromRGB(176, 106, 14),
+	warnText = Color3.fromRGB(248, 200, 108),
+	bad = Color3.fromRGB(184, 48, 42),
+	badText = Color3.fromRGB(250, 140, 128),
+	uv = Color3.fromRGB(104, 70, 220),
+	paper = Color3.fromRGB(233, 236, 231), -- cool grey of an official form
+	paperLine = Color3.fromRGB(196, 203, 198),
+	paperInk = Color3.fromRGB(26, 34, 44),
+	paperMuted = Color3.fromRGB(88, 99, 107),
 }
 
 Kit.Font = {
@@ -214,7 +220,7 @@ end
 
 local player = Players.LocalPlayer
 local scales: { UIScale } = {}
-local BASE_HEIGHT = 640
+local BASE_HEIGHT = 560
 
 local function currentScale(): number
 	local camera = workspace.CurrentCamera
@@ -279,51 +285,120 @@ if camera then
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 end
 
--- Dark overlay + centred panel with a title and a close button.
+-- Soft shadow along the top or bottom edge, so text reads on any background.
+function Kit.scrim(parent: Instance, edge: "Top" | "Bottom", height: number, strength: number): Frame
+	local top = edge == "Top"
+	return new("Frame", {
+		Name = "Scrim",
+		AnchorPoint = Vector2.new(0, if top then 0 else 1),
+		Position = UDim2.fromScale(0, if top then 0 else 1),
+		Size = UDim2.new(1, 0, 0, height),
+		BackgroundColor3 = Kit.Color.ink,
+		ZIndex = 0,
+		Parent = parent,
+	}, {
+		new("UIGradient", {
+			Rotation = 90,
+			Transparency = NumberSequence.new(if top then 1 - strength else 1, if top then 1 else 1 - strength),
+		}),
+	})
+end
+
+-- A word you can press. `dot` marks something new behind it.
+function Kit.link(text: string, props: Props, dot: boolean?, onClick: () -> ()): TextButton
+	local merged: Props = {
+		Text = text,
+		TextSize = 18,
+		FontFace = Kit.Font.bold,
+		BackgroundTransparency = 1,
+		TextStrokeTransparency = 0.75,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, 40),
+		Selectable = true,
+	}
+	for key, value in props do
+		merged[key] = value
+	end
+	local button: TextButton = new("TextButton", merged, { Kit.pad(12, 0) })
+	button.MouseEnter:Connect(function()
+		button.TextColor3 = Kit.Color.amber
+	end)
+	button.MouseLeave:Connect(function()
+		button.TextColor3 = Kit.Color.text
+	end)
+	button.Activated:Connect(function()
+		if Kit.onClickSound then
+			Kit.onClickSound()
+		end
+		onClick()
+	end)
+	if dot then
+		new("Frame", {
+			Name = "Dot",
+			AnchorPoint = Vector2.new(0, 0),
+			Position = UDim2.new(1, 1, 0, 7),
+			Size = UDim2.fromOffset(8, 8),
+			BackgroundColor3 = Kit.Color.amber,
+			Parent = button,
+		}, { Kit.corner(4) })
+	end
+	return button
+end
+
+-- A sheet of paper over the dimmed game, with a title and a close button.
 function Kit.modal(name: string, title: string, size: Vector2, onClose: () -> ()): (ScreenGui, Frame, TextLabel)
 	local gui, root = Kit.screen(name, 30)
 	gui.Enabled = false
-	new("TextButton", {
+	local shade: TextButton = new("TextButton", {
 		Name = "Shade",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = Kit.Color.ink,
-		BackgroundTransparency = 0.4,
+		BackgroundTransparency = 0.35,
 		Selectable = false,
 		Parent = root,
 	})
-	local panel: Frame = new("Frame", {
-		Name = "Panel",
+	-- tapping next to the sheet puts it away
+	shade.Activated:Connect(function()
+		onClose()
+	end)
+	local sheet: Frame = new("Frame", {
+		Name = "Sheet",
+		Active = true,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(size.X, size.Y),
-		BackgroundColor3 = Kit.Color.panel,
+		BackgroundColor3 = Kit.Color.paper,
 		Parent = root,
-	}, {
-		Kit.corner(10),
-		Kit.stroke(Kit.Color.line),
-		new("UISizeConstraint", { MaxSize = size }),
-	})
-	local heading = Kit.label(title, 26, {
+	}, { Kit.corner(6) })
+	local heading = Kit.label(title, 30, {
 		Name = "Title",
 		FontFace = Kit.Font.title,
-		Position = UDim2.fromOffset(20, 12),
-		Size = UDim2.new(1, -90, 0, 34),
-		Parent = panel,
+		TextColor3 = Kit.Color.paperInk,
+		Position = UDim2.fromOffset(28, 16),
+		Size = UDim2.new(1, -110, 0, 40),
+		Parent = sheet,
 	})
 	Kit.button("✕", {
 		Name = "Close",
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -12, 0, 10),
-		Size = UDim2.fromOffset(40, 40),
-		Parent = panel,
-	}, nil, onClose)
+		Position = UDim2.new(1, -14, 0, 14),
+		Size = UDim2.fromOffset(44, 44),
+		Parent = sheet,
+	}, { color = Kit.Color.paper, textColor = Kit.Color.paperInk, size = 20 }, onClose)
 	local body: Frame = new("Frame", {
 		Name = "Body",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(20, 58),
-		Size = UDim2.new(1, -40, 1, -74),
-		Parent = panel,
+		Position = UDim2.fromOffset(28, 68),
+		Size = UDim2.new(1, -56, 1, -88),
+		Parent = sheet,
 	})
+	-- the sheet is laid down, not switched on
+	gui:GetPropertyChangedSignal("Enabled"):Connect(function()
+		if gui.Enabled then
+			sheet.Position = UDim2.new(0.5, 0, 0.5, 26)
+			Kit.tween(sheet, 0.18, { Position = UDim2.fromScale(0.5, 0.5) })
+		end
+	end)
 	return gui, body, heading
 end
 
@@ -331,7 +406,7 @@ function Kit.scroll(props: Props, gap: number?): ScrollingFrame
 	local merged: Props = {
 		BackgroundTransparency = 1,
 		ScrollBarThickness = 5,
-		ScrollBarImageColor3 = Kit.Color.line,
+		ScrollBarImageColor3 = Kit.Color.paperMuted,
 		CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
@@ -340,6 +415,12 @@ function Kit.scroll(props: Props, gap: number?): ScrollingFrame
 		merged[key] = value
 	end
 	return new("ScrollingFrame", merged, { Kit.list(gap or 8) })
+end
+
+-- Key hints only make sense for people with a keyboard in front of them.
+function Kit.hasKeyboard(): boolean
+	local input = game:GetService("UserInputService")
+	return input.KeyboardEnabled and not input.TouchEnabled
 end
 
 -- Gamepad players need a selected button when a menu opens.

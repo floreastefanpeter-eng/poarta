@@ -25,6 +25,7 @@ export type Tally = {
 	fines: number,
 	bribes: number,
 	streak: number,
+	shownStreak: number, -- what the guard has been told so far
 	bestStreak: number,
 	mistakes: { Types.Mistake },
 	missionsDone: number,
@@ -34,7 +35,10 @@ export type Tally = {
 local Duty = {}
 Duty.CityFell = Signal.new() -- (stat)
 
+type Goal = { id: string, target: number, progress: number, done: boolean, cash: number, xp: number }
+
 local tallies: { [Player]: Tally } = {}
+local goals: { [Player]: Goal } = {}
 local random = Random.new()
 
 type Pending = { due: number, run: () -> () }
@@ -53,6 +57,7 @@ function Duty.tally(player: Player): Tally
 			fines = 0,
 			bribes = 0,
 			streak = 0,
+			shownStreak = 0,
 			bestStreak = 0,
 			mistakes = {},
 			missionsDone = 0,
@@ -65,6 +70,11 @@ end
 
 function Duty.reset()
 	tallies = {}
+	goals = {}
+	for _, player in Players:GetPlayers() do
+		player:SetAttribute("Streak", nil)
+	end
+	Net.sendAll("Goal", nil)
 end
 
 function Duty.later(seconds: number, run: () -> ())
@@ -134,6 +144,68 @@ function Duty.bonus(player: Player, cash: number, xp: number, key: string, param
 	Duty.notice(player, key, if cash >= 0 then "good" else "bad", values)
 end
 
+local function sendGoal(player: Player, goal: Goal)
+	Net.send(player, "Goal", {
+		id = goal.id,
+		target = goal.target,
+		progress = math.min(goal.progress, goal.target),
+		done = goal.done,
+	})
+end
+
+-- Every guard gets one goal per shift, the first time they sit down.
+function Duty.assignGoal(player: Player)
+	if goals[player] then
+		return
+	end
+	local options: { typeof(GameConfig.Goals[1]) } = {}
+	for _, spec in GameConfig.Goals do
+		if State.day >= spec.fromDay then
+			table.insert(options, spec)
+		end
+	end
+	local spec = options[random:NextInteger(1, #options)]
+	local goal: Goal = {
+		id = spec.id,
+		target = spec.target,
+		progress = 0,
+		done = false,
+		cash = spec.cash,
+		xp = spec.xp,
+	}
+	goals[player] = goal
+	sendGoal(player, goal)
+end
+
+-- Runs together with the pay, never earlier: a counter that jumps right after
+-- the stamp would tell the guard whether the verdict was right.
+local function advanceGoal(player: Player, outcome: Types.Outcome, streak: number)
+	local goal = goals[player]
+	if not goal or goal.done then
+		return
+	end
+	local before = goal.progress
+	if goal.id == "streak" then
+		goal.progress = streak
+	elseif goal.id == "evidence" then
+		goal.progress += outcome.correctFlags
+	elseif goal.id == "arrests" then
+		if outcome.verdict == "Arrest" and outcome.grade == "Correct" then
+			goal.progress += 1
+		end
+	elseif outcome.grade == "Correct" then
+		goal.progress += 1
+	end
+	if goal.progress == before then
+		return
+	end
+	goal.done = goal.progress >= goal.target
+	sendGoal(player, goal)
+	if goal.done then
+		Duty.bonus(player, goal.cash, goal.xp, "goal.done")
+	end
+end
+
 local function settle(player: Player, case: Types.Case, outcome: Types.Outcome)
 	local factor = State.city:payFactor()
 	local cash = outcome.cash
@@ -150,6 +222,12 @@ local function settle(player: Player, case: Types.Case, outcome: Types.Outcome)
 		tally.fines -= cash
 	end
 	PlayerData.reward(player, cash, outcome.xp)
+	if outcome.grade == "Correct" then
+		tally.shownStreak += 1
+	elseif outcome.grade == "Wrong" then
+		tally.shownStreak = 0
+	end
+	player:SetAttribute("Streak", tally.shownStreak)
 
 	local params: { [string]: Types.Param } = {
 		name = { format = "text", value = case.name },
@@ -161,6 +239,7 @@ local function settle(player: Player, case: Types.Case, outcome: Types.Outcome)
 	else
 		Duty.notice(player, "decision." .. string.lower(outcome.grade), "good", params)
 	end
+	advanceGoal(player, outcome, tally.shownStreak)
 end
 
 function Duty.streak(player: Player): number
@@ -292,6 +371,7 @@ end
 function Duty.start()
 	Players.PlayerRemoving:Connect(function(player)
 		tallies[player] = nil
+		goals[player] = nil
 	end)
 	while true do
 		task.wait(0.5)

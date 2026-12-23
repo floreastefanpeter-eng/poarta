@@ -84,6 +84,10 @@ function draw(n, parent, x, y, w, h, alpha) {
   const tf = []; if (n.Rotation) tf.push(`rotate(${n.Rotation}deg)`); if (scale !== 1 && n.name !== "Root") tf.push(`scale(${scale})`);
   if (tf.length) { el.style.transform = tf.join(" "); el.style.transformOrigin = n.Rotation ? "50% 50%" : `${a[0] * 100}% ${a[1] * 100}%`; }
   if (n.BackgroundTransparency < 0.99) el.style.background = rgb(n.BackgroundColor3, 1 - n.BackgroundTransparency);
+  const gradient = kid(n, "UIGradient");
+  if (gradient?.Transparency?.length) { // only the vertical fades the game uses
+    el.style.background = "none"; el.style.backgroundImage = `linear-gradient(${gradient.Rotation === 90 ? "180deg" : "90deg"},${gradient.Transparency.map(([t, a]) => `${rgb(n.BackgroundColor3, (1 - a) * (1 - n.BackgroundTransparency))} ${t * 100}%`).join(",")})`;
+  }
   const corner = kid(n, "UICorner"); if (corner?.CornerRadius) el.style.borderRadius = Math.min(w, h) * corner.CornerRadius[0] + corner.CornerRadius[1] + "px";
   const stroke = kid(n, "UIStroke"); if (stroke) el.style.boxShadow = `0 0 0 ${stroke.Thickness}px ${rgb(stroke.Color, 1 - stroke.Transparency)}`;
   if (n.class === "ScrollingFrame" || n.ClipsDescendants) el.style.overflow = "hidden";

@@ -12,6 +12,7 @@ local Net = require(Shared.Net)
 local Progression = require(Shared.Config.Progression)
 local Types = require(Shared.Types)
 local Kit = require(script.Parent.Parent.UI.Kit)
+local Portrait = require(script.Parent.Parent.UI.Portrait)
 local Sounds = require(script.Parent.Parent.Sounds)
 local Store = require(script.Parent.Parent.Store)
 local Hud = require(script.Parent.Hud)
@@ -29,6 +30,41 @@ local player = Players.LocalPlayer
 local roleGui: ScreenGui
 local roleRoot: Frame
 
+local ROLES: { { id: string, key: string, look: Types.Appearance } } = {
+	{
+		id = "Guard",
+		key = "ui.guard",
+		look = {
+			skin = 2,
+			hair = "Short",
+			hairColor = 1,
+			beard = "None",
+			glasses = false,
+			hat = "Cap",
+			jacket = 1,
+			pants = 1,
+			shoes = 1,
+			backpack = false,
+		},
+	},
+	{
+		id = "Traveler",
+		key = "ui.traveler",
+		look = {
+			skin = 3,
+			hair = "Side",
+			hairColor = 2,
+			beard = "Full",
+			glasses = true,
+			hat = "Beanie",
+			jacket = 4,
+			pants = 1,
+			shoes = 1,
+			backpack = true,
+		},
+	},
+}
+
 local function drawRoles()
 	Kit.clear(roleRoot)
 	local phase = Store.phase
@@ -37,62 +73,54 @@ local function drawRoles()
 	if not roleGui.Enabled then
 		return
 	end
+	Kit.scrim(roleRoot, "Bottom", 330, 0.8)
 	local holder = new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -30),
-		Size = UDim2.fromOffset(620, 186),
+		Position = UDim2.new(0.5, 0, 1, -28),
+		Size = UDim2.fromOffset(680, 226),
 		BackgroundTransparency = 1,
 		Parent = roleRoot,
 	})
-	Kit.label(Locale.t("ui.chooseRole"), 24, {
-		Size = UDim2.new(1, 0, 0, 32),
+	Kit.label(Locale.t("ui.chooseRole"), 30, {
+		Size = UDim2.new(1, 0, 0, 40),
 		FontFace = Kit.Font.title,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		TextStrokeTransparency = 0.5,
 		Parent = holder,
 	})
 	local wish = player:GetAttribute("Wish")
-	for index, entry in
-		{
-			{ "Guard", "ui.guard", Color3.fromRGB(44, 66, 102) },
-			{ "Traveler", "ui.traveler", Color3.fromRGB(122, 76, 36) },
-		}
-	do
-		local role = entry[1] :: string
-		local key = entry[2] :: string
-		local chosen = wish == role
+	for index, entry in ROLES do
+		local chosen = wish == entry.id
+		-- the choice is made with the face, not with the text
 		local button = Kit.button("", {
-			Position = UDim2.new((index - 1) * 0.5, if index == 1 then 0 else 6, 0, 42),
-			Size = UDim2.new(0.5, -6, 0, 140),
+			Name = entry.id,
+			Position = UDim2.new((index - 1) * 0.5, if index == 1 then 0 else 7, 0, 52),
+			Size = UDim2.new(0.5, -7, 0, 174),
+			ClipsDescendants = true,
 			Parent = holder,
-		}, { color = entry[3] :: Color3, radius = 10 }, function()
-			Net.fire("SetRole", role)
+		}, { color = if chosen then Color.amber else Color.panel, radius = 8 }, function()
+			Net.fire("SetRole", entry.id)
 		end)
-		if chosen then
-			Kit.stroke(Color.amber, 3).Parent = button
-		end
-		Kit.label(Locale.t(key), 34, {
-			Position = UDim2.fromOffset(20, 14),
-			Size = UDim2.new(1, -40, 0, 42),
+		local ink = if chosen then Color.ink else Color.text
+		Portrait.new(entry.look, {
+			AnchorPoint = Vector2.new(1, 1),
+			Position = UDim2.new(1, -4, 1, 0),
+			Size = UDim2.fromOffset(134, 162),
+			BackgroundTransparency = 1,
+			Parent = button,
+		}, { angle = if index == 1 then -14 else 14 })
+		Kit.label(Locale.t(entry.key), 36, {
+			Position = UDim2.fromOffset(20, 16),
+			Size = UDim2.new(1, -150, 0, 46),
 			FontFace = Kit.Font.title,
+			TextColor3 = ink,
 			Parent = button,
 		})
-		Kit.paragraph(Locale.t(key .. ".desc"), 17, {
-			Position = UDim2.fromOffset(20, 60),
-			Size = UDim2.new(1, -40, 0, 0),
+		Kit.paragraph(Locale.t(entry.key .. ".desc"), 17, {
+			Position = UDim2.fromOffset(20, 66),
+			Size = UDim2.new(1, -156, 0, 0),
+			TextColor3 = ink,
 			Parent = button,
 		})
-		if chosen then
-			Kit.label(Locale.t("ui.chosen"), 15, {
-				AnchorPoint = Vector2.new(1, 0),
-				Position = UDim2.new(1, -18, 0, 22),
-				Size = UDim2.fromOffset(90, 20),
-				TextXAlignment = Enum.TextXAlignment.Right,
-				TextColor3 = Color.amber,
-				FontFace = Kit.Font.bold,
-				Parent = button,
-			})
-		end
 	end
 end
 
@@ -111,51 +139,63 @@ local function drawShop()
 	local old = shopBody:FindFirstChildOfClass("ScrollingFrame")
 	local keep = if old then old.CanvasPosition else Vector2.zero
 	Kit.clear(shopBody)
-	local list = Kit.scroll({ Size = UDim2.fromScale(1, 1), Parent = shopBody }, 8)
+	local list = Kit.scroll({ Size = UDim2.fromScale(1, 1), Parent = shopBody }, 0)
 	for index, item in Progression.sortedItems() do
 		local owned = profile.items[item.id] == true
 		local locked = profile.rank < item.rank
+		local style = item.kind == "Style"
+		local worn = style and profile.equipped.Style == item.id
+		local canBuy = not owned and not locked and profile.cash >= item.price
 		local row = new("Frame", {
-			Size = UDim2.new(1, -10, 0, 66),
-			BackgroundColor3 = Color.raised,
+			Name = item.id,
+			Size = UDim2.new(1, -12, 0, 64),
+			BackgroundTransparency = 1,
 			LayoutOrder = index,
 			Parent = list,
-		}, { Kit.corner(8) })
+		})
+		new("Frame", {
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.fromScale(0, 1),
+			Size = UDim2.new(1, 0, 0, 1),
+			BackgroundColor3 = Color.paperLine,
+			Parent = row,
+		})
 		Kit.label(Locale.t("item." .. item.id), 20, {
-			Position = UDim2.fromOffset(16, 8),
-			Size = UDim2.new(1, -190, 0, 26),
+			Position = UDim2.fromOffset(0, 9),
+			Size = UDim2.new(1, -170, 0, 26),
 			FontFace = Kit.Font.bold,
+			TextColor3 = Color.paperInk,
 			Parent = row,
 		})
 		Kit.label(
 			if locked and not owned
 				then Locale.f("shop.needRank", { rank = Locale.t("rank." .. Progression.Ranks[item.rank].id) })
 				else Locale.t("item." .. item.id .. ".desc"),
-			15,
+			16,
 			{
-				Position = UDim2.fromOffset(16, 34),
-				Size = UDim2.new(1, -190, 0, 22),
-				TextColor3 = if locked and not owned then Color.warnText else Color.muted,
+				Position = UDim2.fromOffset(0, 34),
+				Size = UDim2.new(1, -170, 0, 22),
+				TextColor3 = Color.paperMuted,
 				TextTruncate = Enum.TextTruncate.AtEnd,
 				Parent = row,
 			}
 		)
-		local style = item.kind == "Style"
-		local worn = style and profile.equipped.Style == item.id
 		local text = if not owned
 			then Locale.number(item.price) .. " ¤"
 			elseif worn then Locale.t("shop.wearing")
 			elseif style then Locale.t("shop.wear")
 			else Locale.t("shop.owned")
-		local canBuy = not owned and not locked and profile.cash >= item.price
+		-- only what can be pressed right now looks like a button
+		local active = canBuy or (owned and style)
 		local button = Kit.button(text, {
 			AnchorPoint = Vector2.new(1, 0.5),
-			Position = UDim2.new(1, -12, 0.5, 0),
-			Size = UDim2.fromOffset(140, 44),
+			Position = UDim2.new(1, 0, 0.5, 0),
+			Size = UDim2.fromOffset(148, 44),
 			Parent = row,
 		}, {
-			color = if canBuy then Color.amber else Color.panel,
-			textColor = if canBuy then Color.ink else Color.text,
+			color = if canBuy then Color.amber elseif active then Color.panel else Color.paper,
+			textColor = if canBuy then Color.ink elseif active then Color.text else Color.paperMuted,
+			size = 19,
 		}, function()
 			if owned then
 				Net.fire("Equip", if worn then "Standard" else item.id)
@@ -163,7 +203,7 @@ local function drawShop()
 				Net.fire("Buy", item.id)
 			end
 		end)
-		Kit.setButton(button, canBuy or (owned and style))
+		button:SetAttribute("Disabled", not active)
 	end
 	list.CanvasPosition = keep
 end
@@ -183,14 +223,14 @@ local function drawReport(report: Types.ShiftReport)
 	new("TextButton", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = Color.ink,
-		BackgroundTransparency = 0.35,
+		BackgroundTransparency = 0.25,
 		Selectable = false,
 		Parent = reportRoot,
 	})
 	local paper: Frame = new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(820, 560),
+		Size = UDim2.fromOffset(820, 520),
 		Rotation = -7,
 		BackgroundColor3 = Color.paper,
 		Parent = reportRoot,
@@ -228,7 +268,7 @@ local function drawReport(report: Types.ShiftReport)
 	-- left: what happened in the city because of the gate
 	local left: Frame = new("Frame", {
 		Position = UDim2.fromOffset(28, 106),
-		Size = UDim2.fromOffset(440, 380),
+		Size = UDim2.fromOffset(440, 344),
 		BackgroundTransparency = 1,
 		ClipsDescendants = true,
 		Parent = paper,
@@ -279,13 +319,13 @@ local function drawReport(report: Types.ShiftReport)
 	-- right: the ledger
 	new("Frame", {
 		Position = UDim2.fromOffset(488, 108),
-		Size = UDim2.fromOffset(1, 376),
+		Size = UDim2.fromOffset(1, 338),
 		BackgroundColor3 = ink,
 		Parent = paper,
 	})
 	local right: Frame = new("Frame", {
 		Position = UDim2.fromOffset(508, 106),
-		Size = UDim2.fromOffset(284, 380),
+		Size = UDim2.fromOffset(284, 344),
 		BackgroundTransparency = 1,
 		Parent = paper,
 	}, { Kit.list(5) })
@@ -307,9 +347,7 @@ local function drawReport(report: Types.ShiftReport)
 		})
 	end
 	if guard then
-		entry("report.processed", tostring(report.processed))
-		entry("report.correct", tostring(report.correct), Color.good)
-		entry("report.wrong", tostring(report.wrong), Color.bad)
+		entry("report.correct", `{report.correct} / {report.processed}`, Color.good)
 		entry("report.streak", tostring(report.bestStreak))
 		if report.fines > 0 then
 			entry("report.fines", "-" .. Locale.number(report.fines) .. " ¤", Color.bad)
@@ -389,7 +427,6 @@ end
 local dailyGui: ScreenGui
 local dailyBody: Frame
 local dailyTitle: TextLabel
-local dailyBar: Frame
 local dailyBarLabel: TextLabel
 local verdictLabel: TextLabel
 
@@ -397,27 +434,29 @@ local function boardList(parent: Instance, rows: { { name: string, points: numbe
 	Kit.label(
 		Locale.t("daily.board"),
 		17,
-		{ FontFace = Kit.Font.bold, TextColor3 = Color.amber, LayoutOrder = order, Parent = parent }
+		{ FontFace = Kit.Font.bold, TextColor3 = Color.paperMuted, LayoutOrder = order, Parent = parent }
 	)
 	if #rows == 0 then
 		Kit.label(
 			Locale.t("daily.emptyBoard"),
 			16,
-			{ TextColor3 = Color.muted, LayoutOrder = order + 1, Parent = parent }
+			{ TextColor3 = Color.paperInk, LayoutOrder = order + 1, Parent = parent }
 		)
 	end
 	for index, row in rows do
 		local mine = row.name == player.Name
 		Kit.label(`{index}.  {row.name}`, 17, {
 			LayoutOrder = order + index,
-			TextColor3 = if mine then Color.amber else Color.text,
+			TextColor3 = Color.paperInk,
+			FontFace = if mine then Kit.Font.bold else Kit.Font.body,
 			Parent = parent,
 		})
 		local label = parent:GetChildren()[#parent:GetChildren()] :: GuiObject
 		Kit.label(tostring(row.points), 17, {
 			TextXAlignment = Enum.TextXAlignment.Right,
-			FontFace = Kit.Font.mono,
-			Size = UDim2.fromScale(1, 1),
+			FontFace = Kit.Font.typed,
+			TextColor3 = Color.paperInk,
+			Size = UDim2.new(1, -8, 1, 0),
 			Parent = label,
 		})
 	end
@@ -429,8 +468,8 @@ local function drawDaily()
 		return
 	end
 	local stage = state.stage
-	dailyBar.Visible = stage == "Playing" or stage == "Verdict"
-	verdictLabel.Visible = stage == "Verdict"
+	dailyBarLabel.Visible = stage == "Playing" or stage == "Verdict"
+	verdictLabel.Visible = false
 	dailyTitle.Text = Locale.t("daily.title")
 	if stage == "Playing" then
 		dailyGui.Enabled = false
@@ -451,10 +490,11 @@ local function drawDaily()
 			text ..= "\n" .. Locale.f("daily.percent", { n = state.percentApproved })
 		end
 		verdictLabel.Text = text
-		verdictLabel.TextColor3 = if good
-			then Color.goodText
-			elseif state.grade == "Partial" then Color.warnText
-			else Color.badText
+		verdictLabel.TextColor3 = if good then Color.good elseif state.grade == "Partial" then Color.warn else Color.bad
+		-- first the stamp, then the truth
+		task.delay(0.6, function()
+			verdictLabel.Visible = Store.daily == state
+		end)
 	elseif stage == "Closed" then
 		dailyGui.Enabled = false
 	else
@@ -465,12 +505,16 @@ local function drawDaily()
 			Sounds.play("win")
 			Kit.label(Locale.f("daily.points", { n = state.points }), 44, {
 				FontFace = Kit.Font.title,
-				TextColor3 = Color.amber,
+				TextColor3 = Color.paperInk,
 				LayoutOrder = 1,
 				Parent = list,
 			})
 			if not state.scored then
-				Kit.label(Locale.t("daily.practice"), 15, { TextColor3 = Color.muted, LayoutOrder = 2, Parent = list })
+				Kit.label(
+					Locale.t("daily.practice"),
+					16,
+					{ TextColor3 = Color.paperMuted, LayoutOrder = 2, Parent = list }
+				)
 			end
 			local marks = ""
 			for _, result in state.results do
@@ -481,7 +525,7 @@ local function drawDaily()
 			end
 			Kit.label(marks, 26, { LayoutOrder = 3, Parent = list })
 		else
-			Kit.paragraph(Locale.t("daily.intro"), 18, { LayoutOrder = 1, Parent = list })
+			Kit.paragraph(Locale.t("daily.intro"), 18, { TextColor3 = Color.paperInk, LayoutOrder = 1, Parent = list })
 		end
 		boardList(list, state.board or {}, 10)
 		Kit.button(Locale.t("daily.start"), {
@@ -500,50 +544,41 @@ local function build()
 	local _
 	roleGui, roleRoot = Kit.screen("Roles", 12)
 	roleGui.Enabled = false
-	shopGui, shopBody, shopTitle = Kit.modal("Shop", "", Vector2.new(640, 520), function()
+	shopGui, shopBody, shopTitle = Kit.modal("Shop", "", Vector2.new(660, 500), function()
 		shopGui.Enabled = false
 	end)
 	reportGui, reportRoot = Kit.screen("Report", 45)
 	reportGui.Enabled = false
-	dailyGui, dailyBody, dailyTitle = Kit.modal("Daily", "", Vector2.new(480, 500), function()
+	dailyGui, dailyBody, dailyTitle = Kit.modal("Daily", "", Vector2.new(480, 480), function()
 		dailyGui.Enabled = false
 	end)
 	local top: Frame
 	_, top = Kit.screen("DailyBar", 14)
-	dailyBar = new("Frame", {
-		Size = UDim2.fromOffset(272, 38),
-		BackgroundColor3 = Color.panel,
+	dailyBarLabel = Kit.label("", 17, {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 44),
+		Size = UDim2.fromOffset(400, 24),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextColor3 = Color.warnText,
+		FontFace = Kit.Font.bold,
 		Visible = false,
 		Parent = top,
-	}, { Kit.corner(8), Kit.stroke(Color.amber) })
-	Kit.onRescale(function()
-		dailyBar.Position = UDim2.fromOffset(Kit.topLeft() + 306, 8)
-	end)
-	dailyBarLabel = Kit.label("", 14, {
-		Position = UDim2.fromOffset(14, 0),
-		Size = UDim2.new(1, -92, 1, 0),
-		FontFace = Kit.Font.bold,
-		Parent = dailyBar,
 	})
-	Kit.button(Locale.t("daily.quit"), {
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -6, 0.5, 0),
-		Size = UDim2.fromOffset(70, 30),
-		Parent = dailyBar,
-	}, { size = 14 }, function()
-		Net.fire("Daily", "Quit")
-	end)
-	verdictLabel = Kit.label("", 30, {
+	verdictLabel = Kit.label("", 38, {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.45),
-		Size = UDim2.fromOffset(640, 150),
+		Size = UDim2.fromOffset(620, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 0,
+		BackgroundColor3 = Color.paper,
 		FontFace = Kit.Font.title,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		TextStrokeTransparency = 0.4,
 		Visible = false,
 		Parent = top,
 	})
+	Kit.corner(6).Parent = verdictLabel
+	Kit.pad(24, 16).Parent = verdictLabel
 end
 
 function Menus.start()

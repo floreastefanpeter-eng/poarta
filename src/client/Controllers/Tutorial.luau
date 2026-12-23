@@ -40,10 +40,10 @@ function Tutorial.note(size: Vector2): Frame
 	local note: Frame = new("Frame", {
 		Name = "Note",
 		Size = UDim2.fromOffset(size.X, size.Y),
-		BackgroundColor3 = Color3.fromRGB(246, 212, 108),
+		BackgroundColor3 = Color3.fromRGB(250, 214, 96),
 		Rotation = 1.2,
 	}, { Kit.corner(2) })
-	Kit.label(`{step} / {STEPS}`, 14, {
+	Kit.label(`{step} / {STEPS}`, 15, {
 		Position = UDim2.fromOffset(14, 10),
 		Size = UDim2.new(1, -28, 0, 18),
 		TextColor3 = ink,
@@ -76,7 +76,7 @@ function Tutorial.note(size: Vector2): Frame
 		Position = UDim2.new(0, 14, 1, -10),
 		Size = UDim2.new(1, -28, 0, 32),
 		Parent = note,
-	}, { color = Color3.fromRGB(226, 188, 84), textColor = ink, size = 15 }, finish)
+	}, { color = Color3.fromRGB(250, 214, 96), textColor = ink, size = 15 }, finish)
 	return note
 end
 

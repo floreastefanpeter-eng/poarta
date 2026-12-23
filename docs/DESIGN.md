@@ -12,6 +12,16 @@
 
 **Player travelers** get one of four missions (honest, refugee, smuggler, spy). They pass by papers, by a good lie, or through one of two old drains in the wall, which raises the alarm.
 
+**Interface.** One rule: what you *read* is on paper, what you *press* is dark or colored, and nothing else gets a box.
+- At a post there are three things: the person, a row of questions and checks, and the papers with three stamps. A question you press *becomes* its answer, so there is no separate log.
+- Tools you do not own are not shown. City meters appear only when they change or are low.
+- Amber is the only accent. Green, orange and red belong to the three verdicts.
+- Pointing at a name, number or date lights up the same field on the other papers. It never says whether they match.
+- Keys: 1–9 ask and check, J K L stamp (never W, a guard who tries to walk must not turn someone away), Tab opens the orders.
+- The booth camera aims so that the traveler's face stays above the desk (`WorldFx`, `HEAD_ON_SCREEN`).
+
+**Goal of the shift.** Every guard gets one small goal (`GameConfig.Goals`). Goal and streak move together with the delayed pay, never right after the stamp, because that would give the answer away. What travelers say on their way out is random for the same reason.
+
 **Difficulty** follows the average number of shifts the guards on duty have finished: more orders, smaller typos, more criminals, raids from day 3.
 
 **Returning people.** Six characters come back; what you decided last time changes what they bring. See `src/server/Logic/Characters.luau`.

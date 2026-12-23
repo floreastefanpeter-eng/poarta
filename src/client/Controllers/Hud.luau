@@ -1,6 +1,6 @@
 --!strict
--- Always visible: the clock of the shift, money and rank, the city meters,
--- notices, and the buttons that matter for the current role.
+-- Always visible: time, today's goal, money. Everything else (city, streak,
+-- notices, posts) shows up when it matters and leaves again.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameConfig = require(Shared.Config.GameConfig)
 local Locale = require(Shared.Locale)
 local Net = require(Shared.Net)
 local Progression = require(Shared.Config.Progression)
@@ -24,21 +25,25 @@ local Hud = {}
 Hud.open = {} :: { [string]: () -> () }
 
 local root: Frame
-local clockTitle: TextLabel
+local barrier: Frame -- the time left, as a barrier arm across the top edge
 local clockTime: TextLabel
-local dayLabel: TextLabel
+local clockNote: TextLabel
+local goalLabel: TextLabel
 local cashLabel: TextLabel
 local rankLabel: TextLabel
 local rankBar: Frame
-local meters: Frame
+local streakLabel: TextLabel
+local city: Frame
 local menu: Frame
 local posts: Frame
+local low: Frame -- shade behind the posts and the traveler's status line
 local notices: Frame
 local banner: TextLabel
 local health: Frame
 local shownCash: number? = nil
 
 local CITY = { "security", "economy", "health", "trust" }
+local DANGER = 30
 
 local function drawProfile()
 	local profile = Store.profile
@@ -56,24 +61,50 @@ local function drawProfile()
 	Kit.tween(rankBar, 0.4, { Size = UDim2.fromScale(math.max(0.02, profile.progress), 1) })
 end
 
+-- The city only speaks up when something changed or is about to break.
+local shownCity: { [string]: number } = {}
+local cityUntil: { [string]: number } = {}
+
 local function drawCity()
-	local city = Store.city
-	if not city then
+	local state = Store.city
+	Kit.clear(city)
+	if not state then
 		return
 	end
-	for _, stat in CITY do
-		local row = meters:FindFirstChild(stat)
-		local value = city.stats[stat] or 0
-		if row then
-			local label = row:FindFirstChild("Label") :: TextLabel
-			label.Text = Locale.t("city." .. stat)
-			local fill = (row:FindFirstChild("Track") :: Frame):FindFirstChild("Fill") :: Frame
-			Kit.tween(fill, 0.5, {
-				Size = UDim2.fromScale(value / 100, 1),
-				BackgroundColor3 = if value < 25
-					then Color.badText
-					elseif value < 50 then Color.amber
-					else Color.goodText,
+	for index, stat in CITY do
+		local value = math.floor(state.stats[stat] or 0)
+		local before = shownCity[stat] or value
+		if before ~= value then
+			cityUntil[stat] = os.clock() + 6
+			task.delay(6.1, drawCity)
+		end
+		shownCity[stat] = value
+		local low = value < DANGER
+		if low or (cityUntil[stat] or 0) > os.clock() then
+			local color = if low then Color.badText elseif value < 50 then Color.warnText else Color.goodText
+			local row = new("Frame", {
+				Name = stat,
+				Size = UDim2.new(1, 0, 0, 20),
+				BackgroundTransparency = 1,
+				LayoutOrder = index,
+				Parent = city,
+			})
+			Kit.label(Locale.t("city." .. stat), 15, {
+				Size = UDim2.new(1, -96, 1, 0),
+				TextXAlignment = Enum.TextXAlignment.Right,
+				TextStrokeTransparency = 0.7,
+				Parent = row,
+			})
+			new("Frame", {
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.fromScale(1, 0.5),
+				Size = UDim2.fromOffset(86, 6),
+				BackgroundColor3 = Color.ink,
+				BackgroundTransparency = 0.3,
+				Parent = row,
+			}, {
+				Kit.corner(3),
+				new("Frame", { Size = UDim2.fromScale(value / 100, 1), BackgroundColor3 = color }, { Kit.corner(3) }),
 			})
 		end
 	end
@@ -84,35 +115,85 @@ local function drawPhase()
 	if not phase then
 		return
 	end
-	clockTitle.Text = Locale.t("phase." .. phase.phase)
-	dayLabel.Text = Locale.f("ui.day", { n = phase.day })
-		.. (if phase.night then "  ·  " .. Locale.t("ui.night") else "")
+	local shift = phase.phase == "Shift"
+	clockNote.Text = if shift
+		then Locale.f("ui.day", { n = phase.day }) .. (if phase.night then "  ·  " .. Locale.t("ui.night") else "")
+		else Locale.t("phase." .. phase.phase)
+	barrier.Visible = shift
 end
 
--- ── Menu bar ────────────────────────────────────────────────────────────────
+local function drawGoal()
+	local goal = Store.goal
+	local phase = Store.phase
+	goalLabel.Visible = goal ~= nil and phase ~= nil and phase.phase == "Shift"
+	if goal then
+		goalLabel.Text = if goal.done
+			then "✓ " .. Locale.f("goal." .. goal.id, { n = goal.target })
+			else `{Locale.f("goal." .. goal.id, { n = goal.target })}  {goal.progress}/{goal.target}`
+		goalLabel.TextColor3 = if goal.done then Color.goodText else Color.text
+	end
+end
+
+local function drawStreak()
+	local streak = Players.LocalPlayer:GetAttribute("Streak")
+	local value = if typeof(streak) == "number" then streak else 0
+	streakLabel.Visible = value >= 2
+	streakLabel.Text = "×" .. value
+	if value >= 2 then
+		streakLabel.TextSize = 38
+		Kit.tween(streakLabel, 0.25, { TextSize = 28 })
+	end
+end
+
+-- ── Menu: plain words, a dot when there is something new ────────────────────
+
+local function shopHasNews(): boolean
+	local profile = Store.profile
+	if profile then
+		for id, item in Progression.Items do
+			if not profile.items[id] and profile.rank >= item.rank and profile.cash >= item.price then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function dailyOpen(): boolean
+	local profile = Store.profile
+	return profile ~= nil and profile.daily.day ~= math.floor(workspace:GetServerTimeNow() / 86400)
+end
+
+local lastMenu = ""
 
 local function drawMenu()
-	Kit.clear(menu)
-	local function item(order: number, label: string, action: () -> ())
-		Kit.button(label, {
-			Size = UDim2.fromOffset(0, 36),
-			AutomaticSize = Enum.AutomaticSize.X,
-			LayoutOrder = order,
-			Parent = menu,
-		}, { size = 16, color = Color.panel }, action).BackgroundTransparency =
-			0.1
-		local button = menu:GetChildren()[#menu:GetChildren()] :: Instance
-		Kit.pad(12, 0).Parent = button
+	local daily = Store.daily ~= nil and (Store.daily.stage == "Playing" or Store.daily.stage == "Verdict")
+	local post = Store.station() ~= nil
+	local free = not post and not daily
+	local shopNews, dailyNews = free and shopHasNews(), free and dailyOpen()
+	local signature = `{daily}{post}{shopNews}{dailyNews}`
+	if signature == lastMenu then
+		return
 	end
-	item(1, Locale.t("ui.rules"), function()
+	lastMenu = signature
+	Kit.clear(menu)
+	Kit.link(Locale.t("ui.rules"), { LayoutOrder = 1, Parent = menu }, false, function()
 		Inspect.toggleOrders()
 	end)
-	if Store.station() == nil and Store.case == nil then
-		item(2, Locale.t("ui.shop"), function()
+	if free then
+		Kit.link(Locale.t("ui.shop"), { LayoutOrder = 2, Parent = menu }, shopNews, function()
 			Hud.open.Shop()
 		end)
-		item(3, Locale.t("ui.daily"), function()
+		Kit.link(Locale.t("ui.daily"), { LayoutOrder = 3, Parent = menu }, dailyNews, function()
 			Hud.open.Daily()
+		end)
+	elseif daily then
+		Kit.link(Locale.t("daily.quit"), { LayoutOrder = 2, Parent = menu }, false, function()
+			Net.fire("Daily", "Quit")
+		end)
+	else
+		Kit.link(Locale.t("ui.leave"), { LayoutOrder = 2, Parent = menu }, false, function()
+			Net.fire("LeaveStation")
 		end)
 	end
 end
@@ -141,10 +222,10 @@ local function drawPosts()
 		return
 	end
 	posts.Visible = true
-	Kit.label(Locale.t(if guard then "ui.openPost" else "ui.joinLine"), 17, {
-		Size = UDim2.new(1, 0, 0, 22),
+	Kit.label(Locale.t(if guard then "ui.openPost" else "ui.joinLine"), 24, {
+		Size = UDim2.new(1, 0, 0, 32),
 		TextXAlignment = Enum.TextXAlignment.Center,
-		FontFace = Kit.Font.bold,
+		FontFace = Kit.Font.title,
 		TextStrokeTransparency = 0.6,
 		LayoutOrder = 1,
 		Parent = posts,
@@ -167,23 +248,23 @@ local function drawPosts()
 					then Locale.f("ui.waitingCount", { n = station:GetAttribute("Waiting") :: number })
 					else Locale.t("ui.closed"))
 			local button = Kit.button("", {
-				Size = UDim2.fromOffset(150, 60),
+				Size = UDim2.fromOffset(164, 62),
 				LayoutOrder = index,
 				Parent = row,
 			}, { color = if usable then Color.amber else Color.panel }, function()
 				Net.fire(if guard then "Operate" else "JoinQueue", id)
 			end)
-			local ink = if usable then Color.ink else Color.muted
-			Kit.label(Locale.t("ui." .. id), 20, {
-				Position = UDim2.fromOffset(0, 8),
-				Size = UDim2.new(1, 0, 0, 24),
+			local ink = if usable then Color.ink else Color.text
+			Kit.label(Locale.t("ui." .. id), 24, {
+				Position = UDim2.fromOffset(0, 6),
+				Size = UDim2.new(1, 0, 0, 30),
 				FontFace = Kit.Font.title,
 				TextXAlignment = Enum.TextXAlignment.Center,
 				TextColor3 = ink,
 				Parent = button,
 			})
-			Kit.label(detail, 14, {
-				Position = UDim2.fromOffset(4, 32),
+			Kit.label(detail, 15, {
+				Position = UDim2.fromOffset(4, 35),
 				Size = UDim2.new(1, -8, 0, 20),
 				TextTruncate = Enum.TextTruncate.AtEnd,
 				TextXAlignment = Enum.TextXAlignment.Center,
@@ -191,9 +272,6 @@ local function drawPosts()
 				Parent = button,
 			})
 			Kit.setButton(button, usable)
-			if not usable then
-				button.BackgroundTransparency = 0.25
-			end
 		end
 	end
 end
@@ -208,22 +286,25 @@ function Hud.notice(text: string, tone: string)
 	local card: Frame = new("CanvasGroup", {
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundColor3 = Color.panel,
-		BackgroundTransparency = 0.05,
+		BackgroundColor3 = Color.ink,
+		BackgroundTransparency = 0.25,
 		GroupTransparency = 1,
 		LayoutOrder = order,
 		Parent = notices,
 	}, {
-		Kit.corner(6),
-		Kit.pad(14, 9),
-		Kit.paragraph(text, 17, {
-			TextColor3 = TONES[tone] or Color.text,
-			FontFace = Kit.Font.bold,
-			TextXAlignment = Enum.TextXAlignment.Center,
+		Kit.corner(4),
+		new("Frame", {
+			Size = UDim2.new(0, 4, 1, 0),
+			BackgroundColor3 = TONES[tone] or Color.text,
 		}),
+		new("Frame", {
+			Size = UDim2.new(1, 0, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundTransparency = 1,
+		}, { Kit.pad(16, 7), Kit.paragraph(text, 16) }),
 	})
 	Kit.tween(card, 0.18, { GroupTransparency = 0 })
-	-- three at most: older ones make room
+	-- two at most: older ones make room
 	local cards = {}
 	for _, child in notices:GetChildren() do
 		if child:IsA("CanvasGroup") then
@@ -233,7 +314,7 @@ function Hud.notice(text: string, tone: string)
 	table.sort(cards, function(a: any, b: any)
 		return a.LayoutOrder < b.LayoutOrder
 	end)
-	for index = 1, #cards - 3 do
+	for index = 1, #cards - 2 do
 		cards[index]:Destroy()
 	end
 	task.delay(4.5, function()
@@ -266,125 +347,123 @@ end
 local function build()
 	local _, frame = Kit.screen("Hud", 5)
 	root = frame
+	Kit.scrim(root, "Top", 130, 0.88)
+	low = Kit.scrim(root, "Bottom", 200, 0.7)
 
-	-- clock, top left
+	barrier = new("Frame", {
+		Name = "Barrier",
+		Size = UDim2.new(1, 0, 0, 5),
+		BackgroundTransparency = 1,
+		ClipsDescendants = true,
+		Visible = false,
+		Parent = root,
+	})
+	for index = 0, 27 do
+		new("Frame", {
+			Position = UDim2.fromOffset(index * 60, 0),
+			Size = UDim2.new(0, 60, 1, 0),
+			BackgroundColor3 = if index % 2 == 0 then Color.bad else Color.text,
+			Parent = barrier,
+		})
+	end
+
+	-- time, top left
 	local clock = new("Frame", {
 		Position = UDim2.fromOffset(12, 8),
-		Size = UDim2.fromOffset(218, 92),
-		BackgroundColor3 = Color.panel,
-		BackgroundTransparency = 0.1,
+		Size = UDim2.fromOffset(330, 60),
+		BackgroundTransparency = 1,
 		Parent = root,
-	}, { Kit.corner(8) })
-	new("Frame", {
-		Size = UDim2.new(0, 4, 1, -16),
-		Position = UDim2.fromOffset(8, 8),
-		BackgroundColor3 = Color.amber,
-		Parent = clock,
-	}, { Kit.corner(2) })
-	clockTitle = Kit.label("", 14, {
-		Position = UDim2.fromOffset(20, 8),
-		Size = UDim2.new(1, -28, 0, 18),
-		TextColor3 = Color.muted,
-		Parent = clock,
 	})
-	clockTime = Kit.label("0:00", 32, {
-		Position = UDim2.fromOffset(20, 24),
-		Size = UDim2.new(1, -28, 0, 38),
+	clockTime = Kit.label("0:00", 30, {
+		Size = UDim2.fromOffset(78, 38),
 		FontFace = Kit.Font.title,
 		Parent = clock,
 	})
-	dayLabel =
-		Kit.label("", 15, { Position = UDim2.fromOffset(20, 64), Size = UDim2.new(1, -28, 0, 20), Parent = clock })
+	clockNote = Kit.label("", 16, {
+		Position = UDim2.fromOffset(80, 2),
+		Size = UDim2.new(1, -80, 0, 36),
+		Parent = clock,
+	})
+	goalLabel = Kit.label("", 16, {
+		Name = "Goal",
+		Position = UDim2.fromOffset(0, 38),
+		Size = UDim2.new(1, 0, 0, 22),
+		TextStrokeTransparency = 0.7,
+		Visible = false,
+		Parent = clock,
+	})
 
 	-- money and rank, top right
 	local wallet = new("Frame", {
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -12, 0, 8),
-		Size = UDim2.fromOffset(196, 92),
-		BackgroundColor3 = Color.panel,
-		BackgroundTransparency = 0.1,
+		Position = UDim2.new(1, -14, 0, 8),
+		Size = UDim2.fromOffset(200, 64),
+		BackgroundTransparency = 1,
 		Parent = root,
-	}, { Kit.corner(8) })
-	cashLabel = Kit.label("0 ¤", 26, {
-		Position = UDim2.fromOffset(14, 8),
-		Size = UDim2.new(1, -28, 0, 32),
+	})
+	cashLabel = Kit.label("0 ¤", 28, {
+		Size = UDim2.new(1, 0, 0, 36),
 		FontFace = Kit.Font.title,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Parent = wallet,
 	})
 	rankLabel = Kit.label("", 16, {
-		Position = UDim2.fromOffset(14, 44),
-		Size = UDim2.new(1, -28, 0, 20),
+		Position = UDim2.fromOffset(0, 36),
+		Size = UDim2.new(1, 0, 0, 20),
 		TextXAlignment = Enum.TextXAlignment.Right,
-		TextColor3 = Color.muted,
 		Parent = wallet,
 	})
 	local track = new("Frame", {
-		Position = UDim2.new(0, 14, 0, 74),
-		Size = UDim2.new(1, -28, 0, 5),
-		BackgroundColor3 = Color.raised,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, 0, 0, 59),
+		Size = UDim2.fromOffset(86, 3),
+		BackgroundColor3 = Color.line,
 		Parent = wallet,
-	}, { Kit.corner(3) })
+	}, { Kit.corner(2) })
 	rankBar = new(
 		"Frame",
 		{ Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color.amber, Parent = track },
-		{ Kit.corner(3) }
+		{ Kit.corner(2) }
 	)
-
-	-- city meters
-	meters = new("Frame", {
+	streakLabel = Kit.label("", 28, {
+		Name = "Streak",
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -218, 0, 8),
-		Size = UDim2.fromOffset(214, 92),
-		BackgroundColor3 = Color.panel,
-		BackgroundTransparency = 0.1,
+		Position = UDim2.new(1, -170, 0, 8),
+		Size = UDim2.fromOffset(80, 36),
+		FontFace = Kit.Font.title,
+		TextColor3 = Color.amber,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Visible = false,
 		Parent = root,
-	}, { Kit.corner(8), Kit.pad(12, 8), Kit.list(3) })
-	for index, stat in CITY do
-		local row = new("Frame", {
-			Name = stat,
-			Size = UDim2.new(1, 0, 0, 16),
-			BackgroundTransparency = 1,
-			LayoutOrder = index,
-			Parent = meters,
-		})
-		Kit.label("", 14, { Name = "Label", Size = UDim2.new(0.44, 0, 1, 0), TextColor3 = Color.muted, Parent = row })
-		new("Frame", {
-			Name = "Track",
-			AnchorPoint = Vector2.new(1, 0.5),
-			Position = UDim2.fromScale(1, 0.5),
-			Size = UDim2.new(0.54, 0, 0, 6),
-			BackgroundColor3 = Color.raised,
-			Parent = row,
-		}, {
-			Kit.corner(3),
-			new(
-				"Frame",
-				{ Name = "Fill", Size = UDim2.fromScale(0.5, 1), BackgroundColor3 = Color.goodText },
-				{ Kit.corner(3) }
-			),
-		})
-	end
-
-	menu = new("Frame", {
-		Position = UDim2.fromOffset(240, 8),
-		Size = UDim2.fromOffset(420, 36),
+	})
+	city = new("Frame", {
+		Name = "City",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -14, 0, 80),
+		Size = UDim2.fromOffset(220, 92),
 		BackgroundTransparency = 1,
 		Parent = root,
-	}, { Kit.list(6, true) })
+	}, { Kit.list(3) })
+
+	menu = new("Frame", {
+		Name = "Menu",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 7),
+		Size = UDim2.fromOffset(440, 40),
+		BackgroundTransparency = 1,
+		Parent = root,
+	}, { Kit.list(4, true, "Center") })
 	posts = new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -72),
-		Size = UDim2.fromOffset(500, 92),
+		Size = UDim2.fromOffset(540, 104),
 		BackgroundTransparency = 1,
 		Visible = false,
 		Parent = root,
 	}, { Kit.list(6, false, "Center") })
 
 	Kit.onRescale(function()
-		local left = Kit.topLeft()
-		clock.Position = UDim2.fromOffset(left, 8)
-		menu.Position = UDim2.fromOffset(left + 226, 8)
+		clock.Position = UDim2.fromOffset(Kit.topLeft(), 8)
 	end)
 
 	-- only while hurt
@@ -409,8 +488,8 @@ local function build()
 	local _, top = Kit.screen("Notices", 60)
 	notices = new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 108),
-		Size = UDim2.fromOffset(440, 200),
+		Position = UDim2.new(0.5, 0, 0, 56),
+		Size = UDim2.fromOffset(400, 200),
 		BackgroundTransparency = 1,
 		Parent = top,
 	}, { Kit.list(6, false, "Center") })
@@ -446,8 +525,21 @@ local function hideCoreGui()
 	end
 end
 
+-- At the booth the middle belongs to the traveler: notices step aside.
+local function placeNotices()
+	local side = Store.station() ~= nil
+	notices.AnchorPoint = Vector2.new(if side then 1 else 0.5, 0)
+	notices.Position = if side then UDim2.new(1, -14, 0, 80) else UDim2.new(0.5, 0, 0, 56)
+	notices.Size = UDim2.fromOffset(if side then 330 else 400, 200)
+	low.Visible = not side and Store.phase ~= nil and Store.phase.phase ~= "Intermission"
+	city.Visible = not side or Store.case == nil
+end
+
 local function redrawAll()
 	drawPhase()
+	drawGoal()
+	drawStreak()
+	placeNotices()
 	drawProfile()
 	drawCity()
 	drawMenu()
@@ -465,7 +557,15 @@ function Hud.start()
 	Store.on({ "station" }, function()
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, Store.station() == nil)
 	end)
-	Store.on({ "profile" }, drawProfile)
+	Store.on({ "profile" }, function()
+		drawProfile()
+		drawMenu()
+	end)
+	Store.on({ "goal", "phase" }, function()
+		drawGoal()
+		placeNotices()
+	end)
+	player:GetAttributeChangedSignal("Streak"):Connect(drawStreak)
 	Store.on({ "city" }, drawCity)
 	Store.on({ "phase" }, function()
 		drawPhase()
@@ -484,7 +584,8 @@ function Hud.start()
 			Sounds.play("next")
 		end
 	end)
-	Store.on({ "role", "station", "case", "traveler" }, function()
+	Store.on({ "role", "station", "case", "traveler", "daily" }, function()
+		placeNotices()
 		drawMenu()
 		drawPosts()
 	end)
@@ -506,15 +607,14 @@ function Hud.start()
 
 	local last = -1
 	RunService.Heartbeat:Connect(function()
-		local seconds = math.ceil(Store.secondsLeft())
+		local left = Store.secondsLeft()
+		local seconds = math.ceil(left)
 		if seconds ~= last then
 			last = seconds
 			clockTime.Text = string.format("%d:%02d", seconds // 60, seconds % 60)
-			clockTime.TextColor3 = if seconds <= 15
-					and Store.phase
-					and Store.phase.phase == "Shift"
-				then Color.badText
-				else Color.text
+			local ending = seconds <= 15 and barrier.Visible
+			clockTime.TextColor3 = if ending then Color.badText else Color.text
+			barrier.Size = UDim2.new(math.clamp(left / GameConfig.Phases.Shift, 0, 1), 0, 0, 5)
 		end
 	end)
 	redrawAll()

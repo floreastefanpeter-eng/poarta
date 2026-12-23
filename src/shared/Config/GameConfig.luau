@@ -55,6 +55,14 @@ return {
 	CitationDelay = { 5, 11 },
 	IncidentDelay = { 30, 75 },
 
+	-- One small personal goal per shift, so every shift has a reason of its own.
+	Goals = {
+		{ id = "correct", target = 6, fromDay = 1, cash = 60, xp = 30 },
+		{ id = "streak", target = 4, fromDay = 2, cash = 70, xp = 35 },
+		{ id = "evidence", target = 4, fromDay = 2, cash = 70, xp = 35 },
+		{ id = "arrests", target = 2, fromDay = 3, cash = 90, xp = 45 },
+	},
+
 	Bribe = { AuditChance = 0.3, FineMultiplier = 3 },
 
 	City = {

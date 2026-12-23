@@ -44,6 +44,7 @@ Net.Outbound = {
 	"Shot",
 	"Ammo",
 	"WorldEvent",
+	"Goal",
 	"DailyState",
 	"Radio",
 	"Stamp",

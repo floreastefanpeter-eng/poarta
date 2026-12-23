@@ -909,6 +909,12 @@ extraProperties.Workspace = {
 	end,
 }
 extraProperties.UserInputService = {
+	KeyboardEnabled = function()
+		return Harness.keyboard == true
+	end,
+	TouchEnabled = function()
+		return Harness.keyboard ~= true
+	end,
 	MouseBehavior = function()
 		return roblox.Enum.MouseBehavior.Default
 	end,

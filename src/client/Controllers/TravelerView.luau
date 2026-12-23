@@ -75,47 +75,53 @@ local function statusText(state: Store.TravelerState): string
 	return Locale.f("status." .. state.status, { n = state.queuePosition, place = place })
 end
 
-local function drawCard(state: Store.TravelerState)
+-- The mission is a note in your pocket: who you are, where to, and what could
+-- give you away. In line it folds down to the first two lines.
+local function drawCard(state: Store.TravelerState, folded: boolean)
 	Kit.clear(card)
 	local mission = state.mission
-	Kit.label(Locale.t("mission." .. mission.id .. ".title"), 24, {
+	local ink = Color.paperInk
+	Kit.label(Locale.t("mission." .. mission.id .. ".title"), 28, {
 		FontFace = Kit.Font.title,
-		TextColor3 = Color.amber,
+		TextColor3 = ink,
 		LayoutOrder = 1,
 		Parent = card,
 	})
+	Kit.label(`{Locale.f("mission.goal", { place = Locale.t("destination." .. mission.destination) })}`, 17, {
+		FontFace = Kit.Font.bold,
+		TextColor3 = ink,
+		LayoutOrder = 2,
+		Parent = card,
+	})
+	if folded then
+		return
+	end
 	Kit.paragraph(
 		Locale.t("mission." .. mission.id .. ".brief", {
 			contraband = { format = "contraband", value = state.contraband or "" },
 		}),
-		16,
-		{ LayoutOrder = 2, Parent = card }
+		17,
+		{ TextColor3 = ink, LayoutOrder = 3, Parent = card }
 	)
-	Kit.label(Locale.f("mission.goal", { place = Locale.t("destination." .. mission.destination) }), 16, {
-		FontFace = Kit.Font.bold,
-		LayoutOrder = 3,
-		Parent = card,
-	})
-	Kit.label(Locale.t("mission.pay", { cash = { format = "cash", value = mission.pay } }), 16, {
-		TextColor3 = Color.goodText,
-		LayoutOrder = 4,
-		Parent = card,
-	})
-	if #state.problems > 0 then
-		Kit.label(Locale.t("mission.wrong"), 14, { TextColor3 = Color.muted, LayoutOrder = 5, Parent = card })
-		for index, problem in state.problems do
-			if index <= 3 then
-				Kit.paragraph("• " .. TravelerView.problemText(problem), 15, {
-					TextColor3 = Color.badText,
-					LayoutOrder = 5 + index,
-					Parent = card,
-				})
-			end
+	for index, problem in state.problems do
+		if index <= 2 then
+			Kit.paragraph(TravelerView.problemText(problem), 17, {
+				TextColor3 = Color.bad,
+				FontFace = Kit.Font.bold,
+				LayoutOrder = 3 + index,
+				Parent = card,
+			})
 		end
 	end
 	if mission.id ~= "clean" then
-		Kit.paragraph(Locale.t("mission.tip"), 14, { TextColor3 = Color.muted, LayoutOrder = 20, Parent = card })
+		Kit.paragraph(Locale.t("mission.tip"), 15, { TextColor3 = Color.paperMuted, LayoutOrder = 20, Parent = card })
 	end
+	Kit.label(Locale.t("mission.pay", { cash = { format = "cash", value = mission.pay } }), 17, {
+		TextColor3 = Color.good,
+		FontFace = Kit.Font.bold,
+		LayoutOrder = 21,
+		Parent = card,
+	})
 end
 
 local function refresh()
@@ -128,9 +134,12 @@ local function refresh()
 	end
 	-- documents and card only change with a new identity
 	local key = state.documents
-	if shownRun == nil or shownRun.name ~= state.documents[1].fields.name then
-		shownRun = { name = key[1].fields.name }
-		drawCard(state)
+	local folded = state.status ~= "Outside"
+	local fresh = shownRun == nil or shownRun.name ~= key[1].fields.name
+	if fresh or shownRun.folded ~= folded then
+		drawCard(state, folded)
+	end
+	if fresh then
 		Kit.clear(papers)
 		for index, doc in state.documents do
 			local paper = DocumentCard.new(doc, {})
@@ -139,11 +148,12 @@ local function refresh()
 		end
 		papersOpen = true
 	end
+	shownRun = { name = key[1].fields.name, folded = folded }
 	-- at the window you have to know them by heart
 	local canRead = state.status == "Outside" or state.status == "Queued" or state.status == "Called"
 	papersButton.Visible = canRead
-	papersButton.Text = Locale.t("traveler.papers")
 	papers.Visible = canRead and papersOpen and state.status ~= "Called"
+	papersButton.Text = Locale.t(if papers.Visible then "traveler.hidePapers" else "traveler.papers")
 	card.Visible = state.status ~= "Inspected"
 	statusLabel.Text = statusText(state)
 	statusLabel.TextColor3 = if state.status == "Wanted" or state.status == "Cell"
@@ -164,31 +174,33 @@ local function refresh()
 	markerPart.Position = goal + Vector3.new(0, 5, 0)
 end
 
-local function ask(topic: string?, options: { Types.FieldValue }?, seconds: number?)
+local ask: (topic: string?, options: { Types.FieldValue }?, seconds: number?) -> ()
+function ask(topic: string?, options: { Types.FieldValue }?, seconds: number?)
 	Kit.clear(question)
 	question.Visible = topic ~= nil
 	if not topic or not options then
 		return
 	end
 	Sounds.play("next")
-	Kit.label(Locale.t("question." .. topic), 26, {
+	Kit.label(Locale.t("question." .. topic), 30, {
 		FontFace = Kit.Font.title,
+		TextColor3 = Color.paperInk,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		LayoutOrder = 1,
 		Parent = question,
 	})
-	Kit.label(Locale.t("traveler.answerNow"), 15, {
-		TextColor3 = Color.muted,
-		TextXAlignment = Enum.TextXAlignment.Center,
+	local row = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 58),
+		BackgroundTransparency = 1,
 		LayoutOrder = 2,
 		Parent = question,
-	})
+	}, { Kit.list(10, true) })
 	local first: TextButton? = nil
 	for index, option in options do
 		local button = Kit.button(Locale.value((ANSWER_FORMATS :: any)[topic], option), {
-			Size = UDim2.new(1, 0, 0, 52),
-			LayoutOrder = 2 + index,
-			Parent = question,
+			Size = UDim2.new(1 / #options, -(10 * (#options - 1)) / #options, 1, 0),
+			LayoutOrder = index,
+			Parent = row,
 		}, { size = 21 }, function()
 			Net.fire("AnswerQuestion", index)
 			ask(nil)
@@ -197,11 +209,17 @@ local function ask(topic: string?, options: { Types.FieldValue }?, seconds: numb
 	end
 	local bar = new("Frame", {
 		Size = UDim2.new(1, 0, 0, 5),
-		BackgroundColor3 = Color.amber,
-		LayoutOrder = 10,
+		BackgroundColor3 = Color.bad,
+		LayoutOrder = 3,
 		Parent = question,
 	}, { Kit.corner(3) })
 	Kit.tween(bar, seconds or 8, { Size = UDim2.new(0, 0, 0, 5) }, Enum.EasingStyle.Linear)
+	Kit.label(Locale.t("traveler.answerNow"), 16, {
+		TextColor3 = Color.paperMuted,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		LayoutOrder = 4,
+		Parent = question,
+	})
 	if first then
 		Kit.focus(first)
 	end
@@ -212,17 +230,17 @@ local function build()
 	gui, root = Kit.screen("Traveler", 8)
 	gui.Enabled = false
 	card = new("Frame", {
-		Position = UDim2.fromOffset(12, 108),
-		Size = UDim2.fromOffset(300, 0),
+		Name = "Mission",
+		Position = UDim2.fromOffset(14, 80),
+		Size = UDim2.fromOffset(290, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundColor3 = Color.panel,
-		BackgroundTransparency = 0.08,
+		BackgroundColor3 = Color.paper,
 		Parent = root,
-	}, { Kit.corner(8), Kit.pad(14, 12), Kit.list(6) })
-	statusLabel = Kit.label("", 21, {
+	}, { Kit.corner(4), Kit.pad(16, 12), Kit.list(6) })
+	statusLabel = Kit.label("", 24, {
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -34),
-		Size = UDim2.fromOffset(620, 30),
+		Position = UDim2.new(0.5, 0, 1, -28),
+		Size = UDim2.fromOffset(640, 34),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		FontFace = Kit.Font.bold,
 		TextStrokeTransparency = 0.45,
@@ -230,35 +248,34 @@ local function build()
 	})
 	papersButton = Kit.button("", {
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -12, 0, 108),
-		Size = UDim2.fromOffset(150, 38),
+		Position = UDim2.new(1, -14, 0, 80),
+		Size = UDim2.fromOffset(232, 40),
 		Parent = root,
-	}, { color = Color.panel }, function()
-		papersOpen = not papersOpen
+	}, { color = Color.panel, size = 17 }, function()
+		papersOpen = not papers.Visible
 		refresh()
 	end)
 	papers = new("ScrollingFrame", {
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -12, 0, 152),
-		Size = UDim2.new(0, 252, 1, -290),
-		BackgroundColor3 = Color.ink,
-		BackgroundTransparency = 0.45,
-		ScrollBarThickness = 5,
+		Position = UDim2.new(1, -14, 0, 128),
+		Size = UDim2.new(0, 232, 1, -142),
+		BackgroundTransparency = 1,
+		ScrollBarThickness = 0,
 		CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		Parent = root,
-	}, { Kit.list(10), Kit.pad(8, 8), Kit.corner(8) })
+	}, { Kit.list(10) })
 
 	local _, top = Kit.screen("Question", 40)
 	question = new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.56),
-		Size = UDim2.fromOffset(420, 0),
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -72),
+		Size = UDim2.fromOffset(620, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundColor3 = Color.panel,
+		BackgroundColor3 = Color.paper,
 		Visible = false,
 		Parent = top,
-	}, { Kit.corner(10), Kit.stroke(Color.amber, 2), Kit.pad(18, 16), Kit.list(8) })
+	}, { Kit.corner(6), Kit.pad(20, 14), Kit.list(8) })
 
 	markerPart = Instance.new("Part")
 	markerPart.Name = "GoalMarker"

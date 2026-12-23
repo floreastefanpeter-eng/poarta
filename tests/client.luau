@@ -15,6 +15,7 @@ math.randomseed(4)
 local out = process.args[1]
 local width, height = tonumber(process.args[2] or "1280"), tonumber(process.args[3] or "720")
 H.viewport = roblox.Vector2.new(width, height)
+H.keyboard = height > 500 -- small screens are phones
 H.load("build/Poarta.rbxl")
 local server = H.startServer()
 local function system(name)
@@ -100,8 +101,12 @@ local function plain(value)
 		return value.Name
 	elseif kind == "Font" then
 		return value.Family .. (if value.Weight.Name == "Bold" then "|bold" else "")
-	elseif kind == "ColorSequence" then
-		return nil
+	elseif kind == "NumberSequence" then
+		local keys = {}
+		for _, key in value.Keypoints do
+			table.insert(keys, { key.Time, key.Value })
+		end
+		return keys
 	elseif kind == "string" or kind == "number" or kind == "boolean" then
 		return value
 	end
@@ -287,9 +292,10 @@ test("a full inspection with the real buttons", function()
 	local inspect = gui("Inspect")
 	truthy(inspect:FindFirstChild("Note", true), "first-time hints")
 	shot("04-inspection")
-	press(withText(inspect, t("ask.purpose")))
+	local cells = inspect:FindFirstChild("Cells", true)
+	press(withText(cells, t("ask.purpose")))
 	H.advance(4)
-	press(withText(inspect, t("ask.stay")))
+	press(withText(cells, t("ask.stay")))
 	H.advance(4)
 	press(withText(inspect, t("ui.uv")))
 	-- the lamp lies over the first document now
@@ -343,6 +349,71 @@ test("marking a field shows the mark", function()
 	clean()
 end)
 
+test("keyboard: a digit asks, J K L stamp, W does nothing", function()
+	local open = waitCase()
+	local function key(name)
+		H.signal(H.game:GetService("UserInputService"), "InputBegan")
+			:Fire({ KeyCode = roblox.Enum.KeyCode[name] }, false)
+		H.advance(0.3)
+	end
+	key("W")
+	equal(open.session.decided, false, "walking keys are harmless")
+	key("One")
+	H.advance(4)
+	local cells = gui("Inspect"):FindFirstChild("Cells", true)
+	truthy(withText(cells, t("ask.purpose")):GetAttribute("Disabled"), "asked once")
+	truthy(#withText(cells, t("ask.purpose")):GetChildren() >= 3, "the answer stands in the cell")
+	key("K")
+	truthy(open.session.decided)
+	shot("17-stamped")
+	truthy(gui("Stamped"):FindFirstChild("Stamp", true), "the stamp is on the paper")
+	local said = player:FindFirstChildOfClass("PlayerGui"):FindFirstChild("Reaction")
+	truthy(said, "the traveler answers back")
+	H.advance(3.2)
+	equal(gui("Stamped"):FindFirstChild("Stamp", true), nil, "papers returned")
+	clean()
+end)
+
+test("goal of the shift and streak: told with the pay, not before", function()
+	Duty.reset()
+	Duty.assignGoal(player)
+	H.advance(0.2)
+	local goal = H.last(player, "Goal")
+	equal(goal.progress, 0)
+	truthy(gui("Hud"):FindFirstChild("Goal", true).Visible, "goal is shown")
+	local cash = PlayerData.get(player).cash
+	local shown = 0
+	for _ = 1, 12 do
+		local open = waitCase()
+		local problems = Evaluator.problems(open.session.case, State.ctx)
+		local best = Evaluator.best(problems)
+		for _, problem in problems do
+			local flag = Evaluator.flagId(problem)
+			if flag then
+				H.fire(player, "Flag", flag)
+				H.advance(0.3)
+			end
+		end
+		local before = H.last(player, "Goal").progress
+		H.fire(player, "Decide", best)
+		H.advance(0.3)
+		equal(H.last(player, "Goal").progress, before, "no hint right after the stamp")
+		H.advance(12)
+		shown = math.max(shown, player:GetAttribute("Streak") or 0)
+		if shown == 3 then
+			shot("18-streak")
+		end
+		if H.last(player, "Goal").done then
+			break
+		end
+	end
+	truthy(shown >= 2, "streak grows")
+	truthy(H.last(player, "Goal").done, "goal reached")
+	truthy(PlayerData.get(player).cash > cash + 60, "goal is paid")
+	truthy(gui("Hud"):FindFirstChild("Streak", true).Visible)
+	clean()
+end)
+
 test("orders can be read during an inspection", function()
 	waitCase()
 	press(withText(gui("Hud"), t("ui.rules")))
@@ -353,7 +424,7 @@ test("orders can be read during an inspection", function()
 end)
 
 test("vehicles show scale, plate and model", function()
-	press(withText(gui("Inspect"), t("ui.leave")))
+	press(withText(gui("Hud"), t("ui.leave")))
 	H.advance(0.5)
 	press(withText(gui("Hud"), t("ui.VehicleA")))
 	local Generator = server.require(H.get("ServerScriptService/Server/Logic/CaseGenerator"))
@@ -408,7 +479,7 @@ test("daily challenge from start to result", function()
 	H.advance(0.4)
 	shot("12-daily-verdict")
 	H.advance(3)
-	press(withText(gui("DailyBar"), t("daily.quit")))
+	press(withText(gui("Hud"), t("daily.quit")))
 	H.advance(0.5)
 	equal(currentCase(), nil)
 	clean()
