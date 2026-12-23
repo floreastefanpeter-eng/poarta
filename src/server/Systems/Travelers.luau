@@ -1,9 +1,8 @@
 --!strict
 -- Player travelers are smugglers. They fill their pockets, get past the guard
 -- and are paid on the spot. Nobody strolls through the city: a moment later
--- they stand at the bus stop again as somebody else. Whoever crawls through a
--- hole in the wall has to reach a buyer while the alarm is on. If a guard
--- searches them, every item has to be hidden at the right moment.
+-- they stand at the bus stop again as somebody else. The gate is the only way
+-- in. If a guard searches them, every item has to be hidden at the right moment.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -26,35 +25,20 @@ local State = require(script.Parent.State)
 local Stations = require(script.Parent.Stations)
 local TipLine = require(script.Parent.TipLine)
 
-type Status = "Outside" | "Queued" | "Called" | "Inspected" | "Passed" | "Wanted" | "Cell"
+type Status = "Outside" | "Queued" | "Called" | "Inspected" | "Passed" | "Cell"
 
 type Run = {
 	case: Types.Case,
 	pockets: { string },
-	buyer: string, -- where the goods go after a drain
 	earned: number?, -- paid for this run
 	status: Status,
 	position: number,
 	station: string?,
-	illegalSince: number?,
-	alarmAt: number?,
 	untilTime: number?,
 	token: number,
 }
 
 local SETTINGS = GameConfig.Traveler
-local BUYERS = {
-	"bakery",
-	"clinic",
-	"workshop",
-	"safehouse",
-	"warehouse",
-	"powerstation",
-	"townhall",
-	"square",
-	"home",
-	"terminal",
-}
 
 local Travelers = {}
 Travelers.Delivered = Signal.new() -- (player)
@@ -64,7 +48,6 @@ local runs: { [Player]: Run } = {}
 local parts: { [Player]: boolean } = {} -- really played as a traveler this shift
 local lastLoad: { [Player]: { string } } = {} -- packed again for the next run
 local chains: { [Player]: number } = {} -- deliveries in a row
-local told: { [Player]: boolean } = {} -- knows about the drains
 local rng = Rng.new(os.time() + 77)
 local tokens = 0
 
@@ -97,7 +80,6 @@ local function send(player: Player)
 		pay = if #run.pockets > 0 then Smuggling.pay(run.pockets, chain) else SETTINGS.EmptyPay,
 		chain = chain,
 		earned = run.earned,
-		buyer = MapRefs.destination(run.buyer).Position,
 		status = run.status,
 		queuePosition = run.position,
 		station = run.station,
@@ -107,7 +89,6 @@ end
 
 local function setStatus(player: Player, run: Run, status: Status)
 	run.status = status
-	player:SetAttribute("Wanted", status == "Wanted" or nil)
 	player:SetAttribute("Stamped", status == "Passed" or nil)
 	send(player)
 end
@@ -131,7 +112,6 @@ local function newRun(player: Player): Run
 	local run: Run = {
 		case = case,
 		pockets = pockets,
-		buyer = rng:pick(BUYERS),
 		status = "Outside",
 		position = 0,
 		token = tokens,
@@ -166,10 +146,6 @@ function Travelers.begin(player: Player)
 	Spawner.traveler(player, run.case.appearance)
 	Combat.give(player, {})
 	setStatus(player, run, "Outside")
-	if State.phase == "Shift" and not told[player] then
-		told[player] = true
-		Duty.notice(player, "traveler.drains", "warn")
-	end
 end
 
 function Travelers.stop(player: Player)
@@ -178,7 +154,6 @@ function Travelers.stop(player: Player)
 		questions[player] = nil
 		rounds[player] = nil
 		Stations.withdraw(player)
-		player:SetAttribute("Wanted", nil)
 		player:SetAttribute("Stamped", nil)
 		send(player)
 	end
@@ -217,11 +192,7 @@ local function pass(player: Player, run: Run)
 	local chain = chains[player] or 0
 	local loaded = #run.pockets > 0
 	local pay = if loaded then Smuggling.pay(run.pockets, chain) else SETTINGS.EmptyPay
-	if run.status == "Wanted" then
-		pay = math.floor(pay * SETTINGS.LoudShare) -- noisy work pays less
-	end
 	run.earned = pay
-	run.alarmAt = nil
 	run.untilTime = nil
 	if loaded then
 		chains[player] = chain + 1
@@ -408,50 +379,27 @@ local function searchPlayer(player: Player, case: Types.Case, seconds: number): 
 	return found[1]
 end
 
--- ── Behind the wall ─────────────────────────────────────────────────────────────
-
 local function rootPosition(player: Player): Vector3?
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	return if root then root.Position else nil
 end
 
+-- Nobody gets into the city without a stamp: whoever finds a way around the
+-- gate is back at the bus stop before they get anywhere.
 local function watch(player: Player, run: Run)
 	local position = rootPosition(player)
 	if not position or run.status == "Cell" or run.status == "Passed" then
 		return
 	end
-	local inCity = MapRefs.inZone("City", position)
-	local now = os.clock()
-
-	if inCity and run.status ~= "Wanted" then
-		local since = run.illegalSince
-		if not since then
-			run.illegalSince = now
-			Duty.notice(player, "traveler.trespass", "warn")
-		elseif now - since > SETTINGS.IllegalEntryGrace then
-			Stations.withdraw(player)
-			takePart(player)
-			run.alarmAt = now
-			run.untilTime = workspace:GetServerTimeNow() + SETTINGS.EscapeSeconds
-			setStatus(player, run, "Wanted")
-			Duty.noticeRole("Guard", "notice.intruder", "bad")
-			Net.sendAll("WorldEvent", "intruder", player.UserId)
+	if MapRefs.inZone("City", position) then
+		Stations.withdraw(player)
+		if run.status ~= "Outside" then
+			run.station = nil
+			setStatus(player, run, "Outside")
 		end
-	elseif not inCity then
-		run.illegalSince = nil
-	end
-
-	if run.status == "Wanted" then
-		local offset = MapRefs.destination(run.buyer).Position - position
-		local alarmAt = run.alarmAt or now
-		if inCity and Vector3.new(offset.X, 0, offset.Z).Magnitude < SETTINGS.ReachRadius then
-			pass(player, run)
-		elseif now - alarmAt > SETTINGS.EscapeSeconds then
-			-- the guards lost the trail: as good as delivered
-			Duty.notice(player, "traveler.lostThem", "good")
-			pass(player, run)
-		end
+		Spawner.teleport(player, rng:pick(MapRefs.points("TravelerSpawn")))
+		Duty.notice(player, "traveler.noStamp", "warn")
 	end
 end
 
@@ -512,7 +460,7 @@ function Travelers.start()
 	Stations.PlayerJudged:connect(onJudged)
 	Stations.PlayerQueue:connect(function(player: Player, status: string, position: number, stationId: string)
 		local run = runs[player]
-		if not run or run.status == "Cell" or run.status == "Wanted" or run.status == "Passed" then
+		if not run or run.status == "Cell" or run.status == "Passed" then
 			return
 		end
 		run.position = position
@@ -523,22 +471,6 @@ function Travelers.start()
 			setStatus(player, run, "Outside")
 		else
 			setStatus(player, run, status :: Status)
-		end
-	end)
-	Combat.Cuffed:connect(function(guard: Player, model: Model)
-		local player = Players:GetPlayerFromCharacter(model)
-		local run = player and runs[player]
-		-- whoever is through is through
-		if player and run and run.status ~= "Passed" then
-			Duty.bonus(guard, GameConfig.Pay.CatchRunner, 25, "notice.caught")
-			Duty.notice(player, "traveler.arrested", "bad")
-			imprison(player)
-		end
-	end)
-	Combat.Downed:connect(function(attacker: Player?, model: Model)
-		local player = Players:GetPlayerFromCharacter(model)
-		if attacker and player and runs[player] then
-			Duty.bonus(attacker, 15, 10, "notice.intruderDown")
 		end
 	end)
 	Net.on("JoinQueue", function(player, stationId: string)
@@ -570,7 +502,6 @@ function Travelers.start()
 		rounds[player] = nil
 		lastLoad[player] = nil
 		chains[player] = nil
-		told[player] = nil
 	end)
 	while true do
 		task.wait(0.4)

@@ -462,11 +462,10 @@ local function events()
 				flash.Parent = workspace
 				shake(3, 1.4)
 			end
-		elseif kind == "raid" or kind == "runner" or kind == "intruder" then
+		elseif kind == "raid" or kind == "runner" then
 			Sounds.play("alarm")
 			if player:GetAttribute("Role") == "Guard" then
-				local key = if kind == "intruder" then "notice.intruder" else "event." .. kind
-				Hud.banner(Locale.t(key), bad)
+				Hud.banner(Locale.t("event." .. kind), bad)
 			end
 		elseif kind == "blackout" then
 			Sounds.play("bad")

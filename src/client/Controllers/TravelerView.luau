@@ -1,6 +1,6 @@
 --!strict
 -- What a player traveler sees: the pockets, the papers to memorise, the
--- questions at the window, the body search, and the way to the buyer.
+-- questions at the window, the body search, and the payday.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -28,8 +28,7 @@ local statusLabel: TextLabel
 local papersButton: TextButton
 local papers: ScrollingFrame
 local question: Frame
-local alarmLabel: TextLabel
-local markers: { { part: Part, gui: BillboardGui, label: TextLabel } } = {}
+local marker: { part: Part, gui: BillboardGui, label: TextLabel } -- over the window
 local papersOpen = true
 local wasPassed = false
 local shownName: Types.FieldValue? = nil
@@ -75,8 +74,6 @@ local function statusText(state: Store.TravelerState): string
 		return Locale.f("status.Cell", { n = left })
 	elseif state.status == "Passed" then
 		return Locale.f("status.Passed", { n = Locale.number(state.earned or 0) })
-	elseif state.status == "Wanted" then
-		return Locale.t("status.deliver")
 	end
 	return Locale.f("status." .. state.status, { n = state.queuePosition })
 end
@@ -350,13 +347,10 @@ local function drawSearch(payload: any)
 	})
 end
 
-local function placeMarkers(points: { Vector3 })
-	for index, item in markers do
-		local at = points[index]
-		item.gui.Enabled = at ~= nil
-		if at then
-			item.part.Position = at + Vector3.new(0, 5, 0)
-		end
+local function pointAt(at: Vector3?)
+	marker.gui.Enabled = at ~= nil
+	if at then
+		marker.part.Position = at + Vector3.new(0, 5, 0)
 	end
 end
 
@@ -367,7 +361,7 @@ local function refresh()
 	visible = visible and Store.phase ~= nil and not Store.drawing()
 	gui.Enabled = visible
 	if not visible or not state then
-		placeMarkers({})
+		pointAt(nil)
 		return
 	end
 	local passed = state.status == "Passed"
@@ -390,7 +384,6 @@ local function refresh()
 	papers.Visible = canRead and papersOpen and state.status ~= "Called"
 	papersButton.Text = Locale.t(if papers.Visible then "traveler.hidePapers" else "traveler.papers")
 	card.Visible = state.status ~= "Inspected" and state.status ~= "Cell" and not passed
-	alarmLabel.Visible = state.status == "Wanted"
 	statusLabel.Text = statusText(state)
 	-- the best moment of the run gets the biggest words
 	statusLabel.FontFace = if passed then Kit.Font.title else Kit.Font.bold
@@ -408,15 +401,15 @@ local function refresh()
 		elseif state.status == "Called" or state.status == "Inspected" then Color.warnText
 		else Color.text
 
-	local points = if state.status == "Wanted" then { state.buyer } else {}
+	local goal: Vector3? = nil
 	if state.status == "Called" and state.station then
 		local station = (workspace :: any).Map.Stations:FindFirstChild(state.station)
 		local window = station and station:FindFirstChild("Window") :: BasePart?
 		if window then
-			points = { window.Position }
+			goal = window.Position
 		end
 	end
-	placeMarkers(points)
+	pointAt(goal)
 end
 
 local ask: (topic: string?, options: { Types.FieldValue }?, seconds: number?) -> ()
@@ -558,17 +551,6 @@ local function build()
 		Parent = top,
 	}, { Kit.corner(6), Kit.pad(20, 14), Kit.list(8) })
 
-	alarmLabel = Kit.label(Locale.t("status.alarm"), 20, {
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -84),
-		Size = UDim2.fromOffset(640, 28),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		FontFace = Kit.Font.bold,
-		TextColor3 = Color.badText,
-		TextStrokeTransparency = 0.45,
-		Visible = false,
-		Parent = root,
-	})
 	local searchGui, searchRoot = Kit.screen("Search", 41)
 	searchGui.Enabled = false
 	Kit.scrim(searchRoot, "Bottom", 420, 0.85)
@@ -606,7 +588,7 @@ local function build()
 		stopped = 0,
 		armed = false,
 	}
-	table.insert(markers, newMarker())
+	marker = newMarker()
 end
 
 function TravelerView.start()
@@ -644,13 +626,9 @@ function TravelerView.start()
 			end
 			local character = Players.LocalPlayer.Character
 			local head = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-			if head then
-				for _, item in markers do
-					if item.gui.Enabled then
-						-- 1 stud ≈ 0.28 m
-						item.label.Text = math.floor((item.part.Position - head.Position).Magnitude * 0.28) .. " m"
-					end
-				end
+			if head and marker.gui.Enabled then
+				-- 1 stud ≈ 0.28 m
+				marker.label.Text = math.floor((marker.part.Position - head.Position).Magnitude * 0.28) .. " m"
 			end
 		end
 	end)

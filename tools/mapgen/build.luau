@@ -103,7 +103,7 @@ do
 	placeVehicle(parked, p[1], at(p[2], 0.1, p[3], 0, p[4], 0), paints[(index - 1) % #paints + 1])
 end
 
--- the night bus that some travelers have to catch
+-- the night bus at the end of Market Street
 placeVehicle(parked, "Bus", at(-128, 0.1, -132, 0, 90, 0), nil)
 
 -- patrol cars in the guard yard
@@ -222,22 +222,6 @@ path(
 	"RaiderGoal",
 	{ { 14, 0.1, 118, 0 }, { -14, 0.1, 104, 0 }, { 18, 0.1, 128, 0 }, { -16, 0.1, 128, 0 }, { 2, 0.1, 122, 0 } }
 )
-for id, p in
-	{
-		bakery = { -27, -89 },
-		clinic = { 27, -90 },
-		workshop = { -27, -155 },
-		safehouse = { -74, -66 },
-		warehouse = { -126, -224 },
-		powerstation = { 139, -238 },
-		townhall = { 0, -284 },
-		square = { 0, -248 },
-		home = { 118, -117 },
-		terminal = { -128, -139 },
-	}
-do
-	B.marker(points, "Destination_" .. id, p[1], if id == "townhall" then 0.4 else 0.4, p[2], 0)
-end
 
 local zones = Instance.new("Folder")
 zones.Name = "Zones"

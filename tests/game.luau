@@ -153,22 +153,6 @@ test("the map fulfils its contract", function()
 		truthy(#station.queue >= 4, station.id)
 		truthy(station.folder:FindFirstChild("Camera"), "camera of " .. station.id)
 	end
-	for _, id in
-		{
-			"bakery",
-			"clinic",
-			"workshop",
-			"safehouse",
-			"warehouse",
-			"powerstation",
-			"townhall",
-			"square",
-			"home",
-			"terminal",
-		}
-	do
-		truthy(MapRefs.inZone("City", MapRefs.destination(id).Position), id .. " lies in the city")
-	end
 	for _, prefix in { "TravelerSpawn", "GuardSpawn", "Cell" } do
 		for _, at in MapRefs.points(prefix) do
 			equal(
@@ -358,56 +342,49 @@ test("let in: paid at once, and back in line as somebody else", function()
 	clean()
 end)
 
-test("through the drain: alarm, taser, handcuffs, cell, new papers", function()
-	H.teleport(bogdan, Vector3.new(-144, 0, -40))
-	H.advance(2)
-	equal(bogdan:GetAttribute("Wanted"), nil, "a moment to turn back")
-	H.advance(4)
-	equal(bogdan:GetAttribute("Wanted"), true, "alarm")
+test("around the gate: straight back to the bus stop, and no money", function()
+	local cash = PlayerData.get(bogdan).cash
+	local passport = H.last(bogdan, "Traveler").documents[1].fields.number
+	H.fire(bogdan, "JoinQueue", "BoothA")
+	H.advance(0.5)
+	H.teleport(bogdan, Vector3.new(-8, 0, -60)) -- ran through the exit lane
+	H.advance(1)
+	equal(MapRefs.inZone("City", bogdan.Character.HumanoidRootPart.Position), false)
+	local state = H.last(bogdan, "Traveler")
+	equal(state.status, "Outside", "lost the place in line")
+	equal(state.documents[1].fields.number, passport, "still the same person")
+	equal(PlayerData.get(bogdan).cash, cash)
+	clean()
+end)
 
+test("a runner: taser, handcuffs, reward. Players cannot be hurt", function()
 	H.fire(anna, "LeaveStation")
 	H.advance(0.5)
 	local taser = anna:FindFirstChildOfClass("Backpack"):FindFirstChild("Taser")
 	truthy(taser, "taser in the backpack")
 	taser.Parent = anna.Character
-	H.teleport(anna, Vector3.new(-144, 0, -20))
-	H.advance(0.2)
-	local head = anna.Character.Head.Position
-	local chest = bogdan.Character.UpperTorso.Position
-	H.fire(anna, "Fire", head, (chest - head).Unit)
-	H.advance(0.2)
-	truthy(Combat.isStunned(bogdan.Character), "stunned")
+	local function fireAt(model)
+		H.teleport(anna, model.HumanoidRootPart.Position + Vector3.new(0, -3, 12))
+		H.advance(0.1)
+		local head = anna.Character.Head.Position
+		H.fire(anna, "Fire", head, (model.UpperTorso.Position - head).Unit)
+		H.advance(0.2)
+	end
+	fireAt(bogdan.Character)
+	truthy(not Combat.isStunned(bogdan.Character), "a traveler is no target")
+	H.advance(8)
+	Events.trigger("runner")
+	H.advance(1)
+	local runner = H.game:GetService("Workspace").Npcs:FindFirstChild("Runner")
+	truthy(runner)
+	fireAt(runner)
+	truthy(Combat.isStunned(runner), "stunned")
 	local xp = PlayerData.get(anna).xp
-	local prompt = bogdan.Character:FindFirstChild("CuffPrompt", true)
+	local prompt = runner:FindFirstChild("CuffPrompt", true)
 	truthy(prompt, "handcuffs prompt")
 	H.signal(prompt, "Triggered"):Fire(anna)
 	H.advance(0.5)
-	equal(H.last(bogdan, "Traveler").status, "Cell")
-	truthy(PlayerData.get(anna).xp >= xp + 25, "reward")
-	H.advance(GameConfig.Cell.PlayerSeconds + 1)
-	equal(H.last(bogdan, "Traveler").status, "Outside")
-	clean()
-end)
-
-test("through the drain: reach the buyer or stay hidden, for less money", function()
-	local function crawl()
-		H.teleport(bogdan, Vector3.new(-144, 0, -40))
-		H.advance(6)
-		equal(H.last(bogdan, "Traveler").status, "Wanted")
-	end
-	crawl()
-	local full = H.last(bogdan, "Traveler").pay
-	H.teleport(bogdan, H.last(bogdan, "Traveler").buyer)
-	H.advance(1)
-	equal(H.last(bogdan, "Traveler").status, "Passed")
-	equal(H.last(bogdan, "Traveler").earned, math.floor(full * GameConfig.Traveler.LoudShare))
-	H.advance(GameConfig.Traveler.PassedSeconds)
-	equal(H.last(bogdan, "Traveler").status, "Outside")
-	crawl()
-	H.advance(GameConfig.Traveler.EscapeSeconds + 1)
-	equal(bogdan:GetAttribute("Wanted"), nil, "they gave up")
-	H.advance(GameConfig.Traveler.PassedSeconds + 1)
-	equal(H.last(bogdan, "Traveler").status, "Outside", "never a walk through the city")
+	truthy(PlayerData.get(anna).xp > xp, "reward")
 	clean()
 end)
 
@@ -865,7 +842,7 @@ test("eight players for two hours: nothing breaks, nobody gets stuck", function(
 								H.fire(player, "Pack", "add", Smuggling.Goods[math.random(1, 6)].id)
 							end
 							if math.random() < 0.05 then
-								H.teleport(player, Vector3.new(-144, 0, -50)) -- the drain
+								H.teleport(player, Vector3.new(-8, 0, -50)) -- around the gate
 							else
 								H.fire(player, "JoinQueue", ({ "BoothA", "BoothB" })[math.random(1, 2)])
 							end
@@ -875,8 +852,6 @@ test("eight players for two hours: nothing breaks, nobody gets stuck", function(
 						elseif state.status == "Inspected" then
 							H.fire(player, "Hide", math.random() * 1.5)
 							H.fire(player, "AnswerQuestion", math.random(1, 3))
-						elseif state.status == "Wanted" then
-							H.teleport(player, state.buyer)
 						end
 					end
 				end

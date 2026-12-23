@@ -76,10 +76,6 @@ function MapRefs.points(prefix: string): { CFrame }
 	return numbered(points, prefix)
 end
 
-function MapRefs.destination(id: string): CFrame
-	return marker(points, "Destination_" .. id)
-end
-
 function MapRefs.inZone(zoneName: string, position: Vector3): boolean
 	for _, zone in zones:GetChildren() do
 		if zone.Name == zoneName and zone:IsA("BasePart") then

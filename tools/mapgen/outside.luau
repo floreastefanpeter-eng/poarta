@@ -203,7 +203,4 @@ return function(root, placeVehicle)
 			)
 		end
 	end
-	-- mown strip behind the drains so players can find them
-	B.part(m, at(-144, 0.02, 30), 6, 0.2, 60, B.rgb(98, 88, 68), "Ground", { solid = false, shadow = false })
-	B.part(m, at(144, 0.02, 30), 6, 0.2, 60, B.rgb(98, 88, 68), "Ground", { solid = false, shadow = false })
 end

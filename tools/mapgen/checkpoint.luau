@@ -62,62 +62,18 @@ end
 local function cityWall(root)
 	local m = B.group("Wall", root)
 	local H = 24
-	local function section(x1, x2, holes)
+	local function section(x1, x2)
 		local length = x2 - x1
 		local n = math.max(1, math.floor(length / 13 + 0.5))
 		for index = 0, n - 1 do
 			local x = x1 + (index + 0.5) * length / n
 			local w = length / n
-			local hole = nil
-			for _, h in holes or {} do
-				if math.abs(h - x) < w / 2 then
-					hole = h
-				end
-			end
 			local tone = B.tint(C.concrete, 0.035)
-			if hole then
-				-- a drain through the wall: the way in nobody guards
-				local side = (w - 5) / 2
-				B.part(m, at(x, (H + 6.4) / 2, 0), w - 0.12, H - 6.4, 4, tone, "Concrete")
-				B.part(m, at(x - (5 + side) / 2, 3.2, 0), side - 0.06, 6.4, 4, tone, "Concrete")
-				B.part(m, at(x + (5 + side) / 2, 3.2, 0), side - 0.06, 6.4, 4, tone, "Concrete")
-				B.part(m, at(x, 0.06, 0), 5, 0.1, 9, B.rgb(70, 74, 66), "Slate", { solid = false })
-				for _, dx in { -2.7, 2.7 } do
-					B.part(m, at(x + dx, 3.3, 2.1), 0.5, 6.8, 0.4, C.concreteDark, "Concrete", { solid = false })
-				end
-				B.part(m, at(x, 6.6, 2.1), 6, 0.5, 0.4, C.concreteDark, "Concrete", { solid = false })
-				-- the grille, torn off and leaning on the wall
-				for bar = 0, 4 do
-					B.rod(
-						m,
-						V3.new(x + 4 + bar * 0.6, 0.1, 4.6),
-						V3.new(x + 4 + bar * 0.6, 5, 2.4),
-						0.2,
-						C.steelDark,
-						"CorrodedMetal",
-						{ solid = false }
-					)
-				end
-				B.rod(
-					m,
-					V3.new(x + 3.8, 2.6, 3.6),
-					V3.new(x + 6.6, 2.6, 3.6),
-					0.2,
-					C.steelDark,
-					"CorrodedMetal",
-					{ solid = false }
-				)
-				P.bush(m, x - 5, 6, 1.4)
-				P.bush(m, x + 8, 7, 1.2)
-			else
-				B.part(m, at(x, H / 2, 0), w - 0.12, H, 4, tone, "Concrete")
-			end
+			B.part(m, at(x, H / 2, 0), w - 0.12, H, 4, tone, "Concrete")
 			-- pilaster, base and stains break up the flat concrete
 			B.part(m, at(x - w / 2, H / 2, 0), 1.6, H + 0.6, 5, B.tint(C.concreteDark, 0.03), "Concrete")
-			if not hole then
-				B.part(m, at(x, 1.1, 2.2), w, 2.2, 0.5, C.concreteDark, "Concrete", { solid = false })
-				B.part(m, at(x, 1.1, -2.2), w, 2.2, 0.5, C.concreteDark, "Concrete", { solid = false })
-			end
+			B.part(m, at(x, 1.1, 2.2), w, 2.2, 0.5, C.concreteDark, "Concrete", { solid = false })
+			B.part(m, at(x, 1.1, -2.2), w, 2.2, 0.5, C.concreteDark, "Concrete", { solid = false })
 			B.part(
 				m,
 				at(x, H * 0.62, 2.03),
@@ -154,8 +110,8 @@ local function cityWall(root)
 			)
 		end
 	end
-	section(-214, -74, { -144 })
-	section(74, 214, { 144 })
+	section(-214, -74)
+	section(74, 214)
 end
 
 local function tower(root, x, z)

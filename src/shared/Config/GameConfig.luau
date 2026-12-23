@@ -92,13 +92,9 @@ return {
 	Cell = { PlayerSeconds = 25 },
 
 	Traveler = {
-		IllegalEntryGrace = 3, -- seconds inside the city without a stamp before the alarm
-		EscapeSeconds = 45, -- stay free this long after the alarm and it counts
 		Xp = 25,
-		ReachRadius = 8,
 		PassedSeconds = 3.5, -- time to enjoy it before the next run
 		DeniedSeconds = 4,
-		LoudShare = 0.6, -- pay while the alarm is still on
 		EmptyPay = 20, -- for a walk with empty pockets
 		HarmShare = 0.5, -- damage of one delivery, divided by the number of travelers
 		StressPerItem = 7,

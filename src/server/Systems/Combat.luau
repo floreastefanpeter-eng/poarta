@@ -158,17 +158,11 @@ function Combat.stun(model: Model, seconds: number)
 	end)
 end
 
--- May this player hurt that character?
+-- May this player hurt that character? Only attackers and runners: players
+-- never hurt each other.
 local function legalTarget(attacker: Player, model: Model): boolean
 	if model:GetAttribute("Hostile") or model:GetAttribute("Runner") then
 		return attacker:GetAttribute("Role") == "Guard"
-	end
-	local victim = Players:GetPlayerFromCharacter(model)
-	if victim then
-		if attacker:GetAttribute("Role") == "Guard" then
-			return victim:GetAttribute("Wanted") == true
-		end
-		return victim:GetAttribute("Role") == "Guard" and attacker:GetAttribute("Wanted") == true
 	end
 	return false
 end

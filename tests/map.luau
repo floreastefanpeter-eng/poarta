@@ -157,17 +157,10 @@ test("runners and raiders have a free way", function()
 	end
 end)
 
-test("the drains in the wall are open on both sides", function()
-	for _, x in { -144, 144 } do
-		checkPath("drain " .. x, { Vector3.new(x, 0.1, 30), Vector3.new(x, 0.1, -26) }, 1, PERSON)
-	end
-end)
-
 test("the wall is closed everywhere else", function()
 	for x = -205, 205, 2 do
-		local drain = math.abs(x + 144) < 4 or math.abs(x - 144) < 4
 		local gate = math.abs(x) < 26 or (x > -58 and x < -44) -- road and turnstiles
-		if not drain and not gate then
+		if not gate then
 			local closed = false
 			for z = -36, 56, 0.7 do
 				closed = closed or blocked(Vector3.new(x, 3, z), 0.6) ~= nil
@@ -190,38 +183,6 @@ test("solid ground under every spawn and goal", function()
 			equal(blocked(at + Vector3.new(0, 3, 0), 1), nil, "room at " .. marker.Name)
 		end
 	end
-end)
-
-test("goals can be reached from the gate", function()
-	-- a coarse flood fill over the city at walking height
-	local cell = 3
-	local seen, queue = {}, { { 0, -30 } }
-	local function key(x, z)
-		return math.floor(x / cell) .. "," .. math.floor(z / cell)
-	end
-	seen[key(0, -30)] = true
-	local head = 1
-	while head <= #queue do
-		local at = queue[head]
-		head += 1
-		for _, d in { { cell, 0 }, { -cell, 0 }, { 0, cell }, { 0, -cell } } do
-			local x, z = at[1] + d[1], at[2] + d[2]
-			if math.abs(x) < 210 and z < -4 and z > -345 and not seen[key(x, z)] then
-				if not blocked(Vector3.new(x, 3, z), 1) then
-					seen[key(x, z)] = true
-					table.insert(queue, { x, z })
-				end
-			end
-		end
-	end
-	for _, marker in map:FindFirstChild("Points"):GetChildren() do
-		if string.find(marker.Name, "Destination") then
-			local p = marker.CFrame.Position
-			truthy(seen[key(p.X, p.Z)], marker.Name .. " is walled in")
-		end
-	end
-	-- out of the drains as well
-	truthy(seen[key(-144, -28)] and seen[key(144, -28)], "drains lead into the city")
 end)
 
 test("the map stays light enough for phones", function()
