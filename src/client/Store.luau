@@ -47,6 +47,7 @@ export type TravelerState = {
 	pay: number,
 	chain: number,
 	buyer: Vector3,
+	earned: number?,
 	status: string,
 	queuePosition: number,
 	station: string?,

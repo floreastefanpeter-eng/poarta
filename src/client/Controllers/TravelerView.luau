@@ -31,6 +31,7 @@ local question: Frame
 local alarmLabel: TextLabel
 local markers: { { part: Part, gui: BillboardGui, label: TextLabel } } = {}
 local papersOpen = true
+local wasPassed = false
 local shownName: Types.FieldValue? = nil
 
 local ANSWER_FORMATS = {
@@ -72,8 +73,10 @@ local function statusText(state: Store.TravelerState): string
 		return Locale.f("status.NewPapers", { n = left })
 	elseif state.status == "Cell" then
 		return Locale.f("status.Cell", { n = left })
-	elseif state.status == "Approved" or state.status == "Wanted" then
-		return Locale.t(if #state.pockets > 0 then "status.deliver" else "status.walk")
+	elseif state.status == "Passed" then
+		return Locale.f("status.Passed", { n = Locale.number(state.earned or 0) })
+	elseif state.status == "Wanted" then
+		return Locale.t("status.deliver")
 	end
 	return Locale.f("status." .. state.status, { n = state.queuePosition })
 end
@@ -367,7 +370,7 @@ local function refresh()
 		placeMarkers({})
 		return
 	end
-	local inCity = state.status == "Approved" or state.status == "Wanted"
+	local passed = state.status == "Passed"
 	drawCard(state)
 	-- the papers only change with a new identity
 	local name = state.documents[1].fields.name
@@ -386,15 +389,26 @@ local function refresh()
 	papersButton.Visible = canRead
 	papers.Visible = canRead and papersOpen and state.status ~= "Called"
 	papersButton.Text = Locale.t(if papers.Visible then "traveler.hidePapers" else "traveler.papers")
-	card.Visible = state.status ~= "Inspected" and state.status ~= "Cell"
+	card.Visible = state.status ~= "Inspected" and state.status ~= "Cell" and not passed
 	alarmLabel.Visible = state.status == "Wanted"
 	statusLabel.Text = statusText(state)
+	-- the best moment of the run gets the biggest words
+	statusLabel.FontFace = if passed then Kit.Font.title else Kit.Font.bold
+	if passed and not wasPassed then
+		statusLabel.TextSize = 72
+		Kit.tween(statusLabel, 0.25, { TextSize = 48 })
+		Sounds.play("win")
+	elseif not passed then
+		statusLabel.TextSize = 24
+	end
+	wasPassed = passed
 	statusLabel.TextColor3 = if state.status == "Cell"
 		then Color.badText
+		elseif passed then Color.goodText
 		elseif state.status == "Called" or state.status == "Inspected" then Color.warnText
 		else Color.text
 
-	local points = if inCity then { state.buyer } else {}
+	local points = if state.status == "Wanted" then { state.buyer } else {}
 	if state.status == "Called" and state.station then
 		local station = (workspace :: any).Map.Stations:FindFirstChild(state.station)
 		local window = station and station:FindFirstChild("Window") :: BasePart?
@@ -506,8 +520,8 @@ local function build()
 	}, { Kit.corner(4), Kit.pad(16, 12), Kit.list(6) })
 	statusLabel = Kit.label("", 24, {
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -28),
-		Size = UDim2.fromOffset(640, 34),
+		Position = UDim2.new(0.5, 0, 1, -14),
+		Size = UDim2.fromOffset(640, 62),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		FontFace = Kit.Font.bold,
 		TextStrokeTransparency = 0.45,

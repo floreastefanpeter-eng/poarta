@@ -29,6 +29,7 @@ return {
 
 	Queue = {
 		NpcTarget = 3, -- NPCs kept waiting at every open station
+		NpcWithPlayers = 2, -- fewer while a player waits: runs should be short
 		MaxLength = 6,
 		SpawnInterval = 4,
 		PlayerArriveTimeout = 25,
@@ -95,9 +96,11 @@ return {
 		EscapeSeconds = 45, -- stay free this long after the alarm and it counts
 		Xp = 25,
 		ReachRadius = 8,
-		LoudShare = 0.8, -- pay while the alarm is still on
+		PassedSeconds = 3.5, -- time to enjoy it before the next run
+		DeniedSeconds = 4,
+		LoudShare = 0.6, -- pay while the alarm is still on
 		EmptyPay = 20, -- for a walk with empty pockets
-		HarmShare = 0.5, -- damage of one delivery, shared by all travelers
+		HarmShare = 0.5, -- damage of one delivery, divided by the number of travelers
 		StressPerItem = 7,
 		PressTolerance = 0.6, -- seconds a slow connection may explain
 		ResultSeconds = 0.35, -- how long "hidden" or "found" is shown

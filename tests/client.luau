@@ -575,7 +575,17 @@ local function pocketsOf(root)
 	return count
 end
 
-test("the traveler's side: pockets, line, question, body search, buyer", function()
+local function markers()
+	local count = 0
+	for _, item in player:FindFirstChildOfClass("PlayerGui"):GetChildren() do
+		if item.Name == "Goal" and item.Enabled then
+			count += 1
+		end
+	end
+	return count
+end
+
+test("the traveler's side: pockets, line, question, body search, payday", function()
 	waitPhase("Shift")
 	equal(player:GetAttribute("Role"), "Traveler")
 	truthy(gui("Traveler").Enabled)
@@ -659,17 +669,20 @@ test("the traveler's side: pockets, line, question, body search, buyer", functio
 	equal(open.session.found, "spyRadio", "the one nobody pressed for")
 	equal(#H.last(player, "Traveler").pockets, 2, "two are safe")
 
+	local cash = PlayerData.get(player).cash
 	H.fire(guard, "Decide", "Approve")
 	H.advance(1)
-	equal(H.last(player, "Traveler").status, "Approved")
+	equal(H.last(player, "Traveler").status, "Passed")
+	truthy(PlayerData.get(player).cash > cash)
+	truthy(
+		withText(gui("Traveler"), Locale.f("status.Passed", { n = Locale.number(H.last(player, "Traveler").earned) }))
+	)
+	equal(markers(), 0, "nowhere to go")
 	-- the gate opens for a stamped traveler only
 	local gate = H.game:GetService("CollectionService"):GetTagged("Gate")[1]
 	equal(gate.CanCollide, false)
-	shot("22-deliver")
-	local cash = PlayerData.get(player).cash
-	H.teleport(player, H.last(player, "Traveler").buyer)
-	H.advance(1)
-	truthy(PlayerData.get(player).cash > cash)
+	shot("22-passed")
+	H.advance(3)
 	equal(H.last(player, "Traveler").status, "Outside")
 	H.advance(0.5)
 	shot("24-done")

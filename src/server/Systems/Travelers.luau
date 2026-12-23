@@ -1,6 +1,8 @@
 --!strict
 -- Player travelers are smugglers. They fill their pockets, get past the guard
--- (or through a hole in the wall) and bring the goods to a buyer. If a guard
+-- and are paid on the spot. Nobody strolls through the city: a moment later
+-- they stand at the bus stop again as somebody else. Whoever crawls through a
+-- hole in the wall has to reach a buyer while the alarm is on. If a guard
 -- searches them, every item has to be hidden at the right moment.
 
 local Players = game:GetService("Players")
@@ -24,12 +26,13 @@ local State = require(script.Parent.State)
 local Stations = require(script.Parent.Stations)
 local TipLine = require(script.Parent.TipLine)
 
-type Status = "Outside" | "Queued" | "Called" | "Inspected" | "Approved" | "Wanted" | "Cell"
+type Status = "Outside" | "Queued" | "Called" | "Inspected" | "Passed" | "Wanted" | "Cell"
 
 type Run = {
 	case: Types.Case,
 	pockets: { string },
-	buyer: string, -- where the goods go
+	buyer: string, -- where the goods go after a drain
+	earned: number?, -- paid for this run
 	status: Status,
 	position: number,
 	station: string?,
@@ -93,6 +96,7 @@ local function send(player: Player)
 		risk = Smuggling.risk(run.pockets, items),
 		pay = if #run.pockets > 0 then Smuggling.pay(run.pockets, chain) else SETTINGS.EmptyPay,
 		chain = chain,
+		earned = run.earned,
 		buyer = MapRefs.destination(run.buyer).Position,
 		status = run.status,
 		queuePosition = run.position,
@@ -104,7 +108,7 @@ end
 local function setStatus(player: Player, run: Run, status: Status)
 	run.status = status
 	player:SetAttribute("Wanted", status == "Wanted" or nil)
-	player:SetAttribute("Stamped", status == "Approved" or nil)
+	player:SetAttribute("Stamped", status == "Passed" or nil)
 	send(player)
 end
 
@@ -208,6 +212,49 @@ local function imprison(player: Player)
 	restartAfter(player, GameConfig.Cell.PlayerSeconds)
 end
 
+-- The end of a run: money, consequences, and on to the next one.
+local function pass(player: Player, run: Run)
+	local chain = chains[player] or 0
+	local loaded = #run.pockets > 0
+	local pay = if loaded then Smuggling.pay(run.pockets, chain) else SETTINGS.EmptyPay
+	if run.status == "Wanted" then
+		pay = math.floor(pay * SETTINGS.LoudShare) -- noisy work pays less
+	end
+	run.earned = pay
+	run.alarmAt = nil
+	run.untilTime = nil
+	if loaded then
+		chains[player] = chain + 1
+		Duty.tally(player).missionsDone += 1
+		PlayerData.update(player, function(profile)
+			profile.stats.missions += 1
+			profile.stats.bestHaul = math.max(profile.stats.bestHaul, pay)
+		end)
+		Duty.bonus(player, pay, SETTINGS.Xp, "traveler.delivered")
+		Travelers.Delivered:fire(player)
+		-- the city pays for the worst of it
+		local worst = Scoring.contrabandInfo(run.pockets[1])
+		for _, id in run.pockets do
+			local info = Scoring.contrabandInfo(id)
+			if info.severity > worst.severity then
+				worst = info
+			end
+		end
+		local name = run.case.name
+		Duty.later(8, function()
+			local travelers = 0
+			for _ in runs do
+				travelers += 1
+			end
+			Duty.incident(worst.harm, name, nil, SETTINGS.HarmShare / math.max(1, travelers))
+		end)
+	else
+		Duty.bonus(player, pay, 5, "traveler.empty")
+	end
+	setStatus(player, run, "Passed")
+	restartAfter(player, SETTINGS.PassedSeconds)
+end
+
 local function onJudged(player: Player, verdict: Types.Verdict)
 	local run = runs[player]
 	if not run then
@@ -215,13 +262,12 @@ local function onJudged(player: Player, verdict: Types.Verdict)
 	end
 	questions[player] = nil
 	if verdict == "Approve" then
-		Duty.notice(player, "traveler.approved", "good")
-		setStatus(player, run, "Approved")
+		pass(player, run)
 	elseif verdict == "Deny" then
 		Duty.bonus(player, 5, 5, "traveler.denied")
-		run.untilTime = workspace:GetServerTimeNow() + 6
+		run.untilTime = workspace:GetServerTimeNow() + SETTINGS.DeniedSeconds
 		setStatus(player, run, "Outside")
-		restartAfter(player, 6)
+		restartAfter(player, SETTINGS.DeniedSeconds)
 	else
 		Duty.notice(player, "traveler.arrested", "bad")
 		imprison(player)
@@ -362,44 +408,7 @@ local function searchPlayer(player: Player, case: Types.Case, seconds: number): 
 	return found[1]
 end
 
--- ── In the city ─────────────────────────────────────────────────────────────
-
-local function deliver(player: Player, run: Run)
-	local chain = chains[player] or 0
-	local pay = if #run.pockets > 0 then Smuggling.pay(run.pockets, chain) else SETTINGS.EmptyPay
-	if run.status == "Wanted" then
-		pay = math.floor(pay * SETTINGS.LoudShare) -- noisy work pays less
-	end
-	if #run.pockets > 0 then
-		chains[player] = chain + 1
-		Duty.tally(player).missionsDone += 1
-		PlayerData.update(player, function(profile)
-			profile.stats.missions += 1
-			profile.stats.bestHaul = math.max(profile.stats.bestHaul, pay)
-		end)
-		Duty.bonus(player, pay, SETTINGS.Xp, "traveler.delivered")
-		Travelers.Delivered:fire(player)
-		-- the city pays for the worst of it
-		local worst = Scoring.contrabandInfo(run.pockets[1])
-		for _, id in run.pockets do
-			local info = Scoring.contrabandInfo(id)
-			if info.severity > worst.severity then
-				worst = info
-			end
-		end
-		local name = run.case.name
-		Duty.later(8, function()
-			local travelers = 0
-			for _ in runs do
-				travelers += 1
-			end
-			Duty.incident(worst.harm, name, nil, math.min(SETTINGS.HarmShare, 1 / math.max(1, travelers)))
-		end)
-	else
-		Duty.bonus(player, pay, 5, "traveler.empty")
-	end
-	Travelers.begin(player)
-end
+-- ── Behind the wall ─────────────────────────────────────────────────────────────
 
 local function rootPosition(player: Player): Vector3?
 	local character = player.Character
@@ -409,13 +418,13 @@ end
 
 local function watch(player: Player, run: Run)
 	local position = rootPosition(player)
-	if not position or run.status == "Cell" then
+	if not position or run.status == "Cell" or run.status == "Passed" then
 		return
 	end
 	local inCity = MapRefs.inZone("City", position)
 	local now = os.clock()
 
-	if inCity and run.status ~= "Approved" and run.status ~= "Wanted" then
+	if inCity and run.status ~= "Wanted" then
 		local since = run.illegalSince
 		if not since then
 			run.illegalSince = now
@@ -433,20 +442,16 @@ local function watch(player: Player, run: Run)
 		run.illegalSince = nil
 	end
 
-	if inCity and (run.status == "Approved" or run.status == "Wanted") then
+	if run.status == "Wanted" then
 		local offset = MapRefs.destination(run.buyer).Position - position
-		if Vector3.new(offset.X, 0, offset.Z).Magnitude < SETTINGS.ReachRadius then
-			deliver(player, run)
-			return
+		local alarmAt = run.alarmAt or now
+		if inCity and Vector3.new(offset.X, 0, offset.Z).Magnitude < SETTINGS.ReachRadius then
+			pass(player, run)
+		elseif now - alarmAt > SETTINGS.EscapeSeconds then
+			-- the guards lost the trail: as good as delivered
+			Duty.notice(player, "traveler.lostThem", "good")
+			pass(player, run)
 		end
-	end
-	local alarmAt = run.alarmAt
-	if run.status == "Wanted" and alarmAt and now - alarmAt > SETTINGS.EscapeSeconds then
-		-- the guards lost the trail: blend in with the crowd
-		Duty.notice(player, "traveler.lostThem", "good")
-		run.alarmAt = nil
-		run.untilTime = nil
-		setStatus(player, run, "Approved")
 	end
 end
 
@@ -507,7 +512,7 @@ function Travelers.start()
 	Stations.PlayerJudged:connect(onJudged)
 	Stations.PlayerQueue:connect(function(player: Player, status: string, position: number, stationId: string)
 		local run = runs[player]
-		if not run or run.status == "Cell" or run.status == "Wanted" or run.status == "Approved" then
+		if not run or run.status == "Cell" or run.status == "Wanted" or run.status == "Passed" then
 			return
 		end
 		run.position = position
@@ -522,7 +527,9 @@ function Travelers.start()
 	end)
 	Combat.Cuffed:connect(function(guard: Player, model: Model)
 		local player = Players:GetPlayerFromCharacter(model)
-		if player and runs[player] then
+		local run = player and runs[player]
+		-- whoever is through is through
+		if player and run and run.status ~= "Passed" then
 			Duty.bonus(guard, GameConfig.Pay.CatchRunner, 25, "notice.caught")
 			Duty.notice(player, "traveler.arrested", "bad")
 			imprison(player)

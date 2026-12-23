@@ -15,7 +15,7 @@ You can replace any geometry. The code only needs these markers (invisible parts
 | | `Approve1…`, `Reject1…`, `Arrest1…` | the three ways out |
 | `Map.Points` | `GuardSpawn1…`, `TravelerSpawn1…`, `Cell1…` | spawns |
 | | `RunnerPath1…`, `RaiderSpawn1…`, `RaiderGoal1…` | events |
-| | `Destination_<id>` | places where buyers wait (`bakery`, `clinic`, `workshop`, `safehouse`, `warehouse`, `powerstation`, `townhall`, `square`, `home`, `terminal`) |
+| | `Destination_<id>` | places where buyers wait for whoever came through a drain (`bakery`, `clinic`, `workshop`, `safehouse`, `warehouse`, `powerstation`, `townhall`, `square`, `home`, `terminal`) |
 | `Map.Zones` | `City` | being in here without a stamp raises the alarm |
 
 Tags: `Gate` (lets stamped players and NPCs through), `BarrierArm`, `NightLight`, `LitWindow`, `NewsScreen`, `WeightDisplay`, `StatusLamp`, `Beacon`, `Campfire`.

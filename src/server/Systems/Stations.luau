@@ -468,7 +468,8 @@ local function step(station: Station)
 			npcs += 1
 		end
 	end
-	if npcs < GameConfig.Queue.NpcTarget and os.clock() - station.lastSpawn >= GameConfig.Queue.SpawnInterval then
+	local target = if npcs < #station.queue then GameConfig.Queue.NpcWithPlayers else GameConfig.Queue.NpcTarget
+	if npcs < target and os.clock() - station.lastSpawn >= GameConfig.Queue.SpawnInterval then
 		spawnNpc(station)
 	end
 	local first = station.queue[1]

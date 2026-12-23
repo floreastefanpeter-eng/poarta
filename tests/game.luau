@@ -331,20 +331,30 @@ test("a wrong answer becomes a contradiction", function()
 	clean()
 end)
 
-test("let in: stamp, walk to the goal, pay", function()
-	H.fire(anna, "Decide", "Approve")
-	H.advance(1)
-	equal(H.last(bogdan, "Traveler").status, "Approved")
-	equal(bogdan:GetAttribute("Stamped"), true)
+test("let in: paid at once, and back in line as somebody else", function()
 	local before = PlayerData.get(bogdan).cash
 	local weight = PlayerData.get(bogdan).guardWeight
+	local passport = H.last(bogdan, "Traveler").documents[1].fields.number
 	equal(#H.last(bogdan, "Traveler").pockets, 1, "something to start with")
-	H.teleport(bogdan, H.last(bogdan, "Traveler").buyer)
-	H.advance(2)
+	H.fire(anna, "Decide", "Approve")
+	H.advance(1)
+	local state = H.last(bogdan, "Traveler")
+	equal(state.status, "Passed")
+	equal(state.earned, 35)
+	equal(bogdan:GetAttribute("Stamped"), true)
 	truthy(PlayerData.get(bogdan).guardWeight > weight, "closer to the gate")
-	truthy(PlayerData.get(bogdan).cash > before, "paid")
+	truthy(PlayerData.get(bogdan).cash >= before + 35, "paid")
 	equal(PlayerData.get(bogdan).stats.missions, 1)
-	equal(H.last(bogdan, "Traveler").status, "Outside", "a new identity")
+	-- running off into the city changes nothing
+	H.teleport(bogdan, Vector3.new(0, 0, -100))
+	H.advance(GameConfig.Traveler.PassedSeconds)
+	state = H.last(bogdan, "Traveler")
+	equal(state.status, "Outside", "the next run")
+	truthy(state.documents[1].fields.number ~= passport, "a new identity")
+	equal(#state.pockets, 1, "packed again")
+	equal(MapRefs.inZone("City", bogdan.Character.HumanoidRootPart.Position), false, "outside the wall")
+	equal(bogdan:GetAttribute("Stamped"), nil)
+	equal(PlayerData.get(bogdan).stats.missions, 1, "paid once")
 	clean()
 end)
 
@@ -376,6 +386,28 @@ test("through the drain: alarm, taser, handcuffs, cell, new papers", function()
 	truthy(PlayerData.get(anna).xp >= xp + 25, "reward")
 	H.advance(GameConfig.Cell.PlayerSeconds + 1)
 	equal(H.last(bogdan, "Traveler").status, "Outside")
+	clean()
+end)
+
+test("through the drain: reach the buyer or stay hidden, for less money", function()
+	local function crawl()
+		H.teleport(bogdan, Vector3.new(-144, 0, -40))
+		H.advance(6)
+		equal(H.last(bogdan, "Traveler").status, "Wanted")
+	end
+	crawl()
+	local full = H.last(bogdan, "Traveler").pay
+	H.teleport(bogdan, H.last(bogdan, "Traveler").buyer)
+	H.advance(1)
+	equal(H.last(bogdan, "Traveler").status, "Passed")
+	equal(H.last(bogdan, "Traveler").earned, math.floor(full * GameConfig.Traveler.LoudShare))
+	H.advance(GameConfig.Traveler.PassedSeconds)
+	equal(H.last(bogdan, "Traveler").status, "Outside")
+	crawl()
+	H.advance(GameConfig.Traveler.EscapeSeconds + 1)
+	equal(bogdan:GetAttribute("Wanted"), nil, "they gave up")
+	H.advance(GameConfig.Traveler.PassedSeconds + 1)
+	equal(H.last(bogdan, "Traveler").status, "Outside", "never a walk through the city")
 	clean()
 end)
 
@@ -589,11 +621,11 @@ test("the body search: hide everything and walk in", function()
 	equal(open.session.found, nil, "nothing found")
 	local view = H.last(guard, "Case")
 	equal(view.log[#view.log].key, "finding.clean")
+	local cash = PlayerData.get(other).cash
 	H.fire(guard, "Decide", "Approve")
 	H.advance(1)
-	local cash = PlayerData.get(other).cash
-	H.teleport(other, H.last(other, "Traveler").buyer)
-	H.advance(1)
+	equal(H.last(other, "Traveler").status, "Passed")
+	H.advance(GameConfig.Traveler.PassedSeconds)
 	truthy(PlayerData.get(other).cash >= cash + 85, "paid for both")
 	truthy(PlayerData.get(other).stats.bestHaul >= 85)
 	truthy(H.last(other, "Traveler").chain >= 1, "a chain begins")
@@ -647,7 +679,14 @@ test("tips reach guards only, and a search without a reason costs money", functi
 	equal(TipLine.fits(look), false, "old news")
 
 	-- wait for somebody honest without a backpack
-	for _ = 1, 40 do
+	for _ = 1, 160 do
+		if State.phase ~= "Shift" then
+			waitPhase("Shift")
+			guard = if anna:GetAttribute("Role") == "Guard" then anna else bogdan
+		end
+		if not Stations.operatedBy(guard) then
+			H.fire(guard, "Operate", "BoothA")
+		end
 		local open = system("Inspection").current(guard)
 		if open and not open.session.decided then
 			local case = open.session.case
@@ -836,7 +875,7 @@ test("eight players for two hours: nothing breaks, nobody gets stuck", function(
 						elseif state.status == "Inspected" then
 							H.fire(player, "Hide", math.random() * 1.5)
 							H.fire(player, "AnswerQuestion", math.random(1, 3))
-						elseif state.status == "Approved" or state.status == "Wanted" then
+						elseif state.status == "Wanted" then
 							H.teleport(player, state.buyer)
 						end
 					end
