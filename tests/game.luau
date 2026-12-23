@@ -51,20 +51,6 @@ local function waitPhase(phase)
 	H.advance(1)
 end
 
--- Walks a traveler through the rest of the quest.
-local function playQuest(player)
-	local done = PlayerData.get(player).stats.missions
-	for _ = 1, 80 do
-		local quest = Travelers.quest(player)
-		if PlayerData.get(player).stats.missions > done or not quest then
-			return
-		end
-		H.teleport(player, MapRefs.destination(quest.holdPlace or quest.open[1]).Position)
-		H.advance(1)
-	end
-	error("quest " .. Travelers.quest(player).id .. " cannot be finished", 2)
-end
-
 -- Makes `player` a guard or a traveler for the next shift, through the draw.
 local function rig(player, guard)
 	PlayerData.update(player, function(profile)
@@ -89,7 +75,7 @@ local function playCase(guard, skill)
 	end
 	if best == "Arrest" or math.random() < 0.2 then
 		H.fire(guard, "Action", "Search", nil)
-		H.advance(4.3)
+		H.advance(6.3)
 		for _, problem in Evaluator.problems(case, State.ctx) do
 			local flag = Evaluator.flagId(problem)
 			if flag then
@@ -103,6 +89,58 @@ local function playCase(guard, skill)
 	H.advance(0.5)
 	handled += if open.session.decided then 1 else 0
 	return true
+end
+
+local Smuggling = server.require(H.get("ReplicatedStorage/Shared/Config/Smuggling"))
+
+-- Presses the button when the marker is in (or out of) the green.
+local function hide(player, well)
+	local payload = H.last(player, "Search")
+	if not payload or not payload.index or payload.results[payload.index] then
+		return
+	end
+	for step = 0, 200 do
+		local at = step * 0.01
+		local inside = math.abs(Smuggling.marker(at, payload.speed) - payload.center) < payload.width / 2
+		if inside == well then
+			H.advance(at)
+			H.fire(player, "Hide", at)
+			return
+		end
+	end
+end
+
+local function pack(player, goods)
+	local state = H.last(player, "Traveler")
+	for _, id in table.clone(state.pockets) do
+		H.fire(player, "Pack", "drop", id)
+		H.advance(0.2)
+	end
+	for _, id in goods do
+		H.fire(player, "Pack", "add", id)
+		H.advance(0.2)
+	end
+	equal(#H.last(player, "Traveler").pockets, #goods, "packed")
+end
+
+-- Gets `player` to the window of booth A, where `guard` works.
+local function toWindow(player, guard)
+	H.fire(guard, "Operate", "BoothA")
+	H.advance(0.5)
+	H.fire(player, "JoinQueue", "BoothA")
+	H.advance(0.5)
+	for _ = 1, 80 do
+		if H.last(player, "Traveler").status == "Called" then
+			break
+		end
+		if not playCase(guard, 1) then
+			H.advance(0.5)
+		end
+	end
+	equal(H.last(player, "Traveler").status, "Called")
+	H.teleport(player, MapRefs.stations()[1].window.Position)
+	H.advance(1)
+	equal(H.last(player, "Traveler").status, "Inspected")
 end
 
 print("game")
@@ -300,9 +338,9 @@ test("let in: stamp, walk to the goal, pay", function()
 	equal(bogdan:GetAttribute("Stamped"), true)
 	local before = PlayerData.get(bogdan).cash
 	local weight = PlayerData.get(bogdan).guardWeight
-	local id = Travelers.quest(bogdan).id
-	playQuest(bogdan)
-	equal(PlayerData.get(bogdan).quests[id], 1, "remembered")
+	equal(#H.last(bogdan, "Traveler").pockets, 1, "something to start with")
+	H.teleport(bogdan, H.last(bogdan, "Traveler").buyer)
+	H.advance(2)
 	truthy(PlayerData.get(bogdan).guardWeight > weight, "closer to the gate")
 	truthy(PlayerData.get(bogdan).cash > before, "paid")
 	equal(PlayerData.get(bogdan).stats.missions, 1)
@@ -329,13 +367,13 @@ test("through the drain: alarm, taser, handcuffs, cell, new papers", function()
 	H.fire(anna, "Fire", head, (chest - head).Unit)
 	H.advance(0.2)
 	truthy(Combat.isStunned(bogdan.Character), "stunned")
-	local cash = PlayerData.get(anna).cash
+	local xp = PlayerData.get(anna).xp
 	local prompt = bogdan.Character:FindFirstChild("CuffPrompt", true)
 	truthy(prompt, "handcuffs prompt")
 	H.signal(prompt, "Triggered"):Fire(anna)
 	H.advance(0.5)
 	equal(H.last(bogdan, "Traveler").status, "Cell")
-	truthy(PlayerData.get(anna).cash > cash, "reward")
+	truthy(PlayerData.get(anna).xp >= xp + 25, "reward")
 	H.advance(GameConfig.Cell.PlayerSeconds + 1)
 	equal(H.last(bogdan, "Traveler").status, "Outside")
 	clean()
@@ -473,35 +511,117 @@ test("the draw: shown to everybody, guards start over, travelers climb", functio
 	clean()
 end)
 
-test("a quest with a watching guard, a parcel and a clock", function()
+test("the body search: hide everything and walk in", function()
 	local guard = if anna:GetAttribute("Role") == "Guard" then anna else bogdan
 	local other = if guard == anna then bogdan else anna
-	local QuestRun = logic("QuestRun")
-	local quest = Travelers.quest(other)
-	local fresh = QuestRun.new("deliveries", shared("Util/Rng").new(1), H.now())
-	for key, value in fresh do
-		quest[key] = value
-	end
-	H.fire(guard, "Operate", "BoothA")
+	pack(other, { "fireworks", "forgedMoney" })
+	H.fire(other, "Pack", "add", "nonsense")
+	H.fire(other, "Pack", "add", "rareEgg")
+	H.fire(other, "Pack", "add", "rareEgg")
+	H.advance(0.3)
+	equal(#H.last(other, "Traveler").pockets, 3, "three pockets, not more")
+	H.fire(other, "Pack", "drop", "rareEgg")
+	H.advance(0.3)
+	toWindow(other, guard)
+	H.fire(other, "Pack", "drop", "fireworks")
+	H.advance(0.2)
+	equal(#H.last(other, "Traveler").pockets, 2, "too late to throw things away")
+	local started = H.now()
+	H.fire(guard, "Action", "Search", nil)
+	H.advance(0.1)
+	equal(other.Character.HumanoidRootPart.Anchored, true, "hands up")
+	hide(other, true)
+	H.advance(3 - (H.now() - started) + 0.2)
+	equal(H.last(other, "Search").results[1], "hidden")
+	hide(other, true)
+	H.advance(4)
+	equal(other.Character.HumanoidRootPart.Anchored, false)
+	local open = system("Inspection").current(guard)
+	equal(open.session.searched, true)
+	equal(open.session.found, nil, "nothing found")
+	local view = H.last(guard, "Case")
+	equal(view.log[#view.log].key, "finding.clean")
+	H.fire(guard, "Decide", "Approve")
 	H.advance(1)
-	-- over the wall and away: the alarm runs, the quest does too
-	H.teleport(other, MapRefs.destination("bakery").Position)
-	H.advance(7)
-	equal(H.last(other, "Traveler").status, "Wanted")
-	truthy(other.Character:FindFirstChild("Carried"), "the bread is in his arms")
-	local mission = H.last(other, "Traveler").mission
-	equal(mission.step, 2)
-	equal(#mission.points, 3)
-	truthy(mission.deadline, "the clock runs")
-	truthy(mission.bonus.id == "swift" or mission.bonus.state == "lost", "the alarm costs the bonus")
-	H.teleport(other, MapRefs.destination("home").Position)
+	local cash = PlayerData.get(other).cash
+	H.teleport(other, H.last(other, "Traveler").buyer)
 	H.advance(1)
-	equal(H.last(other, "Traveler").mission.left, 2)
-	H.advance(80)
-	truthy(Travelers.quest(other).late, "too late")
-	playQuest(other)
-	equal(other.Character:FindFirstChild("Carried"), nil)
+	truthy(PlayerData.get(other).cash >= cash + 85, "paid for both")
+	truthy(PlayerData.get(other).stats.bestHaul >= 85)
+	truthy(H.last(other, "Traveler").chain >= 1, "a chain begins")
+	equal(#H.last(other, "Traveler").pockets, 2, "packed again")
 	clean()
+end)
+
+test("the body search: a slip, an arrest, and no cheating", function()
+	local guard = if anna:GetAttribute("Role") == "Guard" then anna else bogdan
+	local other = if guard == anna then bogdan else anna
+	if State.endsAt - H.game:GetService("Workspace"):GetServerTimeNow() < 150 then
+		rig(guard, true)
+		rig(other, false)
+		waitPhase("Report")
+		waitPhase("Shift")
+		guard = if anna:GetAttribute("Role") == "Guard" then anna else bogdan
+		other = if guard == anna then bogdan else anna
+	end
+	pack(other, { "goldBars" })
+	toWindow(other, guard)
+	H.fire(guard, "Action", "Search", nil)
+	H.advance(0.1)
+	-- claims to have pressed at the perfect moment, which is still to come
+	local payload = H.last(other, "Search")
+	H.fire(other, "Hide", (2 - payload.center) / payload.speed)
+	H.advance(7)
+	local open = system("Inspection").current(guard)
+	equal(open.session.found, "goldBars", "found")
+	equal(#H.last(other, "Traveler").pockets, 0, "and taken away")
+	H.fire(guard, "Decide", "Arrest")
+	H.advance(1)
+	equal(H.last(other, "Traveler").status, "Cell")
+	equal(H.last(other, "Traveler").chain, 0)
+	clean()
+end)
+
+test("tips reach guards only, and a search without a reason costs money", function()
+	local guard = if anna:GetAttribute("Role") == "Guard" then anna else bogdan
+	local other = if guard == anna then bogdan else anna
+	local TipLine = system("TipLine")
+	local look = Travelers.has(other) and H.last(other, "Traveler").appearance
+	truthy(look)
+	TipLine.consider(look, "BoothB", 100)
+	H.advance(5)
+	local tips = H.last(guard, "Tips")
+	equal(#tips[#tips].clues, 2)
+	equal(TipLine.fits(look), true)
+	local received = H.last(other, "Tips")
+	truthy(received == nil or #received == 0, "travelers hear nothing")
+	H.advance(GameConfig.Tips.Lifetime + 1)
+	equal(TipLine.fits(look), false, "old news")
+
+	-- wait for somebody honest without a backpack
+	for _ = 1, 40 do
+		local open = system("Inspection").current(guard)
+		if open and not open.session.decided then
+			local case = open.session.case
+			if not case.contraband and not TipLine.fits(case.appearance) and not open.session:searchReason() then
+				H.fire(guard, "Action", "Search", nil)
+				H.advance(6.3)
+				local _, message = H.last(guard, "Notice")
+				local complained = false
+				for index = #H.sent, math.max(1, #H.sent - 40), -1 do
+					local item = H.sent[index]
+					complained = complained or (item.name == "Notice" and item.args[1] == "notice.complaint")
+				end
+				truthy(message)
+				truthy(complained, "complaint")
+				clean()
+				return
+			end
+			H.fire(guard, "Decide", "Deny")
+		end
+		H.advance(1)
+	end
+	error("nobody honest came")
 end)
 
 test("when the only guard leaves, someone else takes over", function()
@@ -573,7 +693,7 @@ test("daily challenge: ten travelers, a score, the board, only once", function()
 		local best = Evaluator.best(Evaluator.problems(open.session.case, ctx))
 		if best == "Arrest" then
 			H.fire(player, "Action", "Search", nil)
-			H.advance(2)
+			H.advance(4.4)
 			H.fire(player, "Action", "Registry", nil)
 			H.advance(2.2)
 			for _, doc in open.session.case.documents do
@@ -622,7 +742,7 @@ test("eight players for two hours: nothing breaks, nobody gets stuck", function(
 	end
 	local started = H.now()
 	local judged, shifts, missions = 0, 0, 0
-	system("Travelers").QuestDone:connect(function()
+	system("Travelers").Delivered:connect(function()
 		missions += 1
 	end)
 	local lastPhase = State.phase
@@ -643,6 +763,8 @@ test("eight players for two hours: nothing breaks, nobody gets stuck", function(
 						if open and not open.session.decided and H.now() >= open.busyUntil and math.random() < 0.25 then
 							H.fire(player, "Decide", ({ "Approve", "Approve", "Deny", "Arrest" })[math.random(1, 4)])
 							judged += 1
+						elseif open and math.random() < 0.1 then
+							H.fire(player, "Action", "Search", nil)
 						elseif open and math.random() < 0.2 then
 							local questions = open.session:questions()
 							H.fire(player, "Ask", questions[math.random(1, #questions)])
@@ -652,6 +774,9 @@ test("eight players for two hours: nothing breaks, nobody gets stuck", function(
 					local state = H.last(player, "Traveler")
 					if state and player.Character and player.Character.Parent then
 						if state.status == "Outside" and not state.untilTime then
+							if math.random() < 0.5 then
+								H.fire(player, "Pack", "add", Smuggling.Goods[math.random(1, 6)].id)
+							end
 							if math.random() < 0.05 then
 								H.teleport(player, Vector3.new(-144, 0, -50)) -- the drain
 							else
@@ -661,13 +786,10 @@ test("eight players for two hours: nothing breaks, nobody gets stuck", function(
 							local folder = H.game:GetService("Workspace").Map.Stations:FindFirstChild(state.station)
 							H.teleport(player, folder.Window.Position)
 						elseif state.status == "Inspected" then
+							H.fire(player, "Hide", math.random() * 1.5)
 							H.fire(player, "AnswerQuestion", math.random(1, 3))
 						elseif state.status == "Approved" or state.status == "Wanted" then
-							local quest = Travelers.quest(player)
-							local place = quest and (quest.holdPlace or quest.open[1])
-							if place then
-								H.teleport(player, MapRefs.destination(place).Position)
-							end
+							H.teleport(player, state.buyer)
 						end
 					end
 				end
@@ -688,10 +810,10 @@ test("eight players for two hours: nothing breaks, nobody gets stuck", function(
 			clean("after " .. math.floor(H.now() - started) .. " s")
 		end
 	end
-	print(`        {shifts} shifts, {judged} decisions, {missions} missions`)
+	print(`        {shifts} shifts, {judged} decisions, {missions} deliveries`)
 	truthy(shifts >= 12, "shifts keep coming: " .. shifts)
 	truthy(judged > 250, "decisions: " .. judged)
-	truthy(missions > 40, "missions: " .. missions)
+	truthy(missions > 40, "deliveries: " .. missions)
 	local npcs = #H.game:GetService("Workspace").Npcs:GetChildren()
 	truthy(npcs < 40, "NPCs left in the world: " .. npcs)
 	for _, player in crowd do

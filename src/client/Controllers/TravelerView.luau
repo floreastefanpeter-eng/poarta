@@ -1,15 +1,16 @@
 --!strict
--- What a player traveler sees: the quest, the papers to memorise, the
--- questions at the window, and the way through the city.
+-- What a player traveler sees: the pockets, the papers to memorise, the
+-- questions at the window, the body search, and the way to the buyer.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local GameConfig = require(Shared.Config.GameConfig)
 local Locale = require(Shared.Locale)
 local Net = require(Shared.Net)
+local Smuggling = require(Shared.Config.Smuggling)
 local Types = require(Shared.Types)
 local DocumentCard = require(script.Parent.Parent.UI.DocumentCard)
 local Kit = require(script.Parent.Parent.UI.Kit)
@@ -28,7 +29,6 @@ local papersButton: TextButton
 local papers: ScrollingFrame
 local question: Frame
 local alarmLabel: TextLabel
-local holdBar: Frame
 local markers: { { part: Part, gui: BillboardGui, label: TextLabel } } = {}
 local papersOpen = true
 local shownName: Types.FieldValue? = nil
@@ -62,14 +62,6 @@ function TravelerView.problemText(problem: Types.Problem): string
 	})
 end
 
-local function questText(mission: Store.Mission): string
-	local riddle = mission.riddle
-	if riddle then
-		return "“" .. Locale.t("riddle." .. riddle) .. "”"
-	end
-	return Locale.f(`quest.{mission.id}.{mission.step}`, { n = mission.left })
-end
-
 local function statusText(state: Store.TravelerState): string
 	local now = workspace:GetServerTimeNow()
 	local left = if state.untilTime then math.max(0, math.ceil(state.untilTime - now)) else 0
@@ -81,88 +73,278 @@ local function statusText(state: Store.TravelerState): string
 	elseif state.status == "Cell" then
 		return Locale.f("status.Cell", { n = left })
 	elseif state.status == "Approved" or state.status == "Wanted" then
-		local deadline = state.mission.deadline
-		local text = questText(state.mission)
-		return if deadline then `{text}  ·  {math.max(0, math.ceil(deadline - now))} s` else text
+		return Locale.t(if #state.pockets > 0 then "status.deliver" else "status.walk")
 	end
 	return Locale.f("status." .. state.status, { n = state.queuePosition })
 end
 
-local function bonusText(mission: Store.Mission): string
-	local bonus = mission.bonus
-	local mark = if bonus.state == "won" then "✓ " elseif bonus.state == "lost" then "✕ " else ""
-	return mark .. Locale.f("bonus." .. bonus.id, { n = GameConfig.Traveler.SwiftSeconds })
+-- A row of pockets. Also used by the body search, with a mark on each.
+local POCKET = 54
+
+local function pocketRow(
+	parent: Instance,
+	order: number,
+	pockets: { string },
+	capacity: number,
+	onDrop: ((string) -> ())?
+)
+	local row = new("Frame", {
+		Name = "Pockets",
+		Size = UDim2.new(1, 0, 0, POCKET),
+		BackgroundTransparency = 1,
+		LayoutOrder = order,
+		Parent = parent,
+	}, { Kit.list(8, true) })
+	for index = 1, capacity do
+		local id = pockets[index]
+		local good = if id then Smuggling.good(id) else nil
+		local slot = Kit.button(if good then good.icon else "", {
+			Name = "Pocket" .. index,
+			Size = UDim2.fromOffset(POCKET, POCKET),
+			LayoutOrder = index,
+			Parent = row,
+		}, { color = if good then Color.panel else Color.paperLine, size = 30, radius = 6 }, function()
+			if good and onDrop then
+				onDrop(good.id)
+			end
+		end)
+		slot:SetAttribute("Disabled", good == nil or onDrop == nil)
+	end
+	return row
 end
 
--- The quest is a note in your pocket: why you came, what could give you away
--- and what it pays. In the city it folds down to how far you got.
+-- What is on sale at the bus stop. The little bar shows how easy it is to
+-- hide: the same green you have to hit during a search.
+local function goodRow(order: number, good: Smuggling.Good, full: boolean, items: { [string]: boolean })
+	local button = Kit.button("", {
+		Name = good.id,
+		Size = UDim2.new(1, 0, 0, 38),
+		LayoutOrder = order,
+		Parent = card,
+	}, { color = Color.paper, radius = 4 }, function()
+		Net.fire("Pack", "add", good.id)
+	end)
+	button:SetAttribute("Disabled", full)
+	local faded = if full then 0.5 else 0
+	Kit.label(good.icon, 22, { Size = UDim2.new(0, 32, 1, 0), TextTransparency = faded, Parent = button })
+	Kit.label(Locale.t("good." .. good.id), 17, {
+		Position = UDim2.fromOffset(34, 0),
+		Size = UDim2.new(1, -150, 1, 0),
+		TextColor3 = Color.paperInk,
+		FontFace = Kit.Font.bold,
+		TextTransparency = faded,
+		Parent = button,
+	})
+	local bar = new("Frame", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -56, 0.5, 0),
+		Size = UDim2.fromOffset(56, 8),
+		BackgroundColor3 = Color.paperMuted,
+		BackgroundTransparency = faded,
+		Parent = button,
+	}, { Kit.corner(4) })
+	new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(0.5, 0),
+		Size = UDim2.fromScale(Smuggling.zone(good.id, items), 1),
+		BackgroundColor3 = Color.good,
+		BackgroundTransparency = faded,
+		Parent = bar,
+	})
+	Kit.label(good.pay .. " ¤", 17, {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(1, 0),
+		Size = UDim2.new(0, 50, 1, 0),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextColor3 = Color.paperInk,
+		TextTransparency = faded,
+		Parent = button,
+	})
+end
+
 local function drawCard(state: Store.TravelerState)
 	Kit.clear(card)
-	local mission = state.mission
-	local order = 0
-	local function line(text: string, size: number, color: Color3, font: Font?)
-		order += 1
-		Kit.paragraph(text, size, {
+	local outside = state.status == "Outside" and not state.untilTime
+	local canDrop = outside or state.status == "Queued" or state.status == "Called"
+	local function line(order: number, text: string, color: Color3, size: number?)
+		Kit.paragraph(text, size or 17, {
 			TextColor3 = color,
-			FontFace = font or Kit.Font.body,
+			FontFace = Kit.Font.bold,
 			LayoutOrder = order,
 			Parent = card,
 		})
 	end
-	local inCity = state.status == "Approved" or state.status == "Wanted"
-	local kind = Locale.t("mission." .. mission.kind .. ".title")
-	line(
-		if inCity then Locale.f("mission.step", { i = mission.step, n = mission.steps }) else kind,
-		15,
-		Color.paperMuted,
-		Kit.Font.bold
-	)
-	line(Locale.t(`quest.{mission.id}.title`), 28, Color.paperInk, Kit.Font.title)
-	if state.status == "Outside" then
-		line(Locale.t(`quest.{mission.id}.brief`), 17, Color.paperInk)
-		for index, problem in state.problems do
-			if index <= 2 then
-				local text = if problem.code == "contraband"
-					then Locale.t(
-						"mission.hiding",
-						{ item = { format = "contraband", value = state.contraband or "" } }
-					)
-					else TravelerView.problemText(problem)
-				line(text, 17, Color.bad, Kit.Font.bold)
+	Kit.label(Locale.t("pack.title"), 28, {
+		FontFace = Kit.Font.title,
+		TextColor3 = Color.paperInk,
+		LayoutOrder = 1,
+		Parent = card,
+	})
+	pocketRow(
+		card,
+		2,
+		state.pockets,
+		if outside then state.capacity else math.max(1, #state.pockets),
+		if canDrop
+			then function(id)
+				Net.fire("Pack", "drop", id)
 			end
+			else nil
+	)
+	if outside then
+		local profile = Store.profile
+		local items = if profile then profile.items else {}
+		local full = #state.pockets >= state.capacity
+		for index, good in Smuggling.Goods do
+			goodRow(2 + index, good, full, items)
 		end
-		if #state.problems == 0 then
-			line(Locale.t("mission.clean"), 17, Color.good, Kit.Font.bold)
-		end
+	elseif canDrop and #state.pockets > 0 then
+		line(10, Locale.t("pack.drop"), Color.paperMuted, 15)
 	end
-	local bonusColor = if mission.bonus.state == "won"
-		then Color.good
-		elseif mission.bonus.state == "lost" then Color.bad
-		else Color.paperMuted
-	line(Locale.f("mission.bonus", { text = bonusText(mission) }), 16, bonusColor)
-	if state.status == "Outside" then
-		local pay = Locale.t("mission.pay", { cash = { format = "cash", value = mission.pay } })
-		if mission.new then
-			local extra = math.floor(mission.pay * GameConfig.Traveler.FirstTimeShare)
-			pay ..= ", " .. Locale.t("mission.first", { cash = { format = "cash", value = extra } })
-		end
-		line(pay, 17, Color.good, Kit.Font.bold)
-		if mission.kind ~= "clean" then
-			line(Locale.t("mission.tip"), 15, Color.paperMuted)
-		end
+	if #state.pockets == 0 then
+		line(20, Locale.t("pack.empty"), Color.paperMuted)
+		return
+	end
+	line(20, Locale.f("pack.pay", { n = Locale.number(state.pay) }), Color.good)
+	if state.chain > 0 then
+		local percent = math.min(state.chain, Smuggling.ChainMax) * Smuggling.ChainStep * 100
+		line(21, Locale.f("pack.chain", { n = state.chain, p = math.floor(percent + 0.5) }), Color.good, 15)
+	end
+	if canDrop then
+		line(22, Locale.f("pack.risk", { n = state.risk }), if state.risk >= 50 then Color.bad else Color.warn)
 	end
 end
 
--- Standing at the right place long enough: a bar fills above the text.
-local function drawHold(mission: Store.Mission?)
-	local hold = mission and mission.hold
-	holdBar.Visible = hold ~= nil
-	if hold then
-		local done = math.clamp((workspace:GetServerTimeNow() - hold.from) / hold.seconds, 0, 1)
-		local fill = holdBar:FindFirstChild("Fill") :: Frame
-		fill.Size = UDim2.fromScale(done, 1)
-		Kit.tween(fill, hold.seconds * (1 - done), { Size = UDim2.fromScale(1, 1) }, Enum.EasingStyle.Linear)
+-- ── The body search ─────────────────────────────────────────────────────────
+
+local search: { gui: ScreenGui, panel: Frame, marker: Frame?, from: number, speed: number, stopped: number, armed: boolean }
+
+local function press()
+	if search.gui.Enabled and search.armed then
+		search.armed = false
+		-- how long this player has been looking at the marker
+		local elapsed = os.clock() - search.from
+		search.stopped = Smuggling.marker(elapsed, search.speed)
+		if search.marker then
+			search.marker.Position = UDim2.fromScale(search.stopped, 0.5)
+		end
+		Net.fire("Hide", elapsed)
 	end
+end
+
+local function drawSearch(payload: any)
+	search.gui.Enabled = payload ~= nil
+	statusLabel.Visible = payload == nil
+	search.armed = false
+	search.marker = nil
+	if not payload then
+		return
+	end
+	local panel = search.panel
+	Kit.clear(panel)
+	Kit.label(Locale.t("search.title"), 30, {
+		FontFace = Kit.Font.title,
+		TextColor3 = Color.paperInk,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		LayoutOrder = 1,
+		Parent = panel,
+	})
+	if #payload.pockets == 0 then
+		Kit.label(Locale.t("search.nothing"), 19, {
+			TextColor3 = Color.paperMuted,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			LayoutOrder = 2,
+			Parent = panel,
+		})
+		return
+	end
+	local row = pocketRow(panel, 2, payload.pockets, #payload.pockets)
+	local list = row:FindFirstChildOfClass("UIListLayout")
+	if list then
+		list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	end
+	local index = payload.index
+	for at = 1, #payload.pockets do
+		local slot = row:FindFirstChild("Pocket" .. at) :: TextButton
+		local result = payload.results[at]
+		if result then
+			slot.BackgroundColor3 = if result == "hidden" then Color.good else Color.bad
+			slot.Text = if result == "hidden" then "✓" else "✕"
+			slot.TextColor3 = Color.text
+		elseif at == index then
+			Kit.stroke(Color.amber, 4).Parent = slot
+		else
+			slot.TextTransparency = 0.5
+		end
+	end
+	local result = payload.results[index]
+	local track = new("Frame", {
+		Name = "Track",
+		Size = UDim2.new(1, 0, 0, 34),
+		BackgroundColor3 = Color.panel,
+		LayoutOrder = 3,
+		Parent = panel,
+	}, {
+		Kit.corner(6),
+		new("Frame", {
+			Name = "Zone",
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.fromScale(payload.center, 0),
+			Size = UDim2.fromScale(payload.width, 1),
+			BackgroundColor3 = Color.good,
+		}),
+	})
+	local pointer = new("Frame", {
+		Name = "Marker",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(if result then search.stopped else 0, 0.5),
+		Size = UDim2.new(0, 6, 1, 12),
+		BackgroundColor3 = Color.amber,
+		ZIndex = 3,
+		Parent = track,
+	}, { Kit.corner(3) })
+	if result then
+		Kit.label(Locale.t("search." .. result), 22, {
+			FontFace = Kit.Font.bold,
+			TextColor3 = if result == "hidden" then Color.good else Color.bad,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			LayoutOrder = 4,
+			Parent = panel,
+		})
+		Sounds.play(if result == "hidden" then "good" else "bad")
+		return
+	end
+	search.marker = pointer
+	search.stopped = 0
+	search.from = os.clock()
+	search.speed = payload.speed
+	search.armed = true
+	local hint = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 30),
+		BackgroundTransparency = 1,
+		LayoutOrder = 4,
+		Parent = panel,
+	}, { Kit.list(10, true, "Center", "Center") })
+	Kit.label(Locale.t(if Kit.hasKeyboard() then "search.key" else "search.tap"), 17, {
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, 28),
+		BackgroundTransparency = 0,
+		BackgroundColor3 = Color.panel,
+		TextColor3 = Color.text,
+		FontFace = Kit.Font.bold,
+		LayoutOrder = 1,
+		Parent = hint,
+	})
+	local key = hint:FindFirstChildOfClass("TextLabel") :: TextLabel
+	Kit.corner(4).Parent = key
+	Kit.pad(12, 0).Parent = key
+	Kit.label(Locale.t("search.hint"), 18, {
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, 28),
+		TextColor3 = Color.paperInk,
+		LayoutOrder = 2,
+		Parent = hint,
+	})
 end
 
 local function placeMarkers(points: { Vector3 })
@@ -187,7 +369,6 @@ local function refresh()
 	end
 	local inCity = state.status == "Approved" or state.status == "Wanted"
 	drawCard(state)
-	drawHold(if inCity then state.mission else nil)
 	-- the papers only change with a new identity
 	local name = state.documents[1].fields.name
 	if shownName ~= name then
@@ -205,7 +386,7 @@ local function refresh()
 	papersButton.Visible = canRead
 	papers.Visible = canRead and papersOpen and state.status ~= "Called"
 	papersButton.Text = Locale.t(if papers.Visible then "traveler.hidePapers" else "traveler.papers")
-	card.Visible = state.status ~= "Inspected"
+	card.Visible = state.status ~= "Inspected" and state.status ~= "Cell"
 	alarmLabel.Visible = state.status == "Wanted"
 	statusLabel.Text = statusText(state)
 	statusLabel.TextColor3 = if state.status == "Cell"
@@ -213,7 +394,7 @@ local function refresh()
 		elseif state.status == "Called" or state.status == "Inspected" then Color.warnText
 		else Color.text
 
-	local points = if inCity then state.mission.points else {}
+	local points = if inCity then { state.buyer } else {}
 	if state.status == "Called" and state.station then
 		local station = (workspace :: any).Map.Stations:FindFirstChild(state.station)
 		local window = station and station:FindFirstChild("Window") :: BasePart?
@@ -274,8 +455,6 @@ function ask(topic: string?, options: { Types.FieldValue }?, seconds: number?)
 		Kit.focus(first)
 	end
 end
-
-local MARKERS = 4 -- the most places a quest step can have
 
 local function newMarker()
 	local part = Instance.new("Part")
@@ -376,31 +555,67 @@ local function build()
 		Visible = false,
 		Parent = root,
 	})
-	holdBar = new("Frame", {
-		Name = "Hold",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -66),
-		Size = UDim2.fromOffset(260, 10),
-		BackgroundColor3 = Color.line,
-		Visible = false,
-		Parent = root,
-	}, {
-		Kit.corner(5),
-		new(
-			"Frame",
-			{ Name = "Fill", BackgroundColor3 = Color.amber, Size = UDim2.fromScale(0, 1) },
-			{ Kit.corner(5) }
-		),
+	local searchGui, searchRoot = Kit.screen("Search", 41)
+	searchGui.Enabled = false
+	Kit.scrim(searchRoot, "Bottom", 420, 0.85)
+	-- the whole screen is the button: no aiming while the clock runs
+	local tap: TextButton = new("TextButton", {
+		Name = "Tap",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Text = "",
+		Selectable = false,
+		Parent = searchRoot,
 	})
-	for _ = 1, MARKERS do
-		table.insert(markers, newMarker())
-	end
+	tap.InputBegan:Connect(function(input)
+		if
+			input.UserInputType == Enum.UserInputType.Touch
+			or input.UserInputType == Enum.UserInputType.MouseButton1
+		then
+			press()
+		end
+	end)
+	search = {
+		gui = searchGui,
+		panel = new("Frame", {
+			Name = "Panel",
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(0.5, 0, 1, -40),
+			Size = UDim2.fromOffset(620, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundColor3 = Color.paper,
+			Parent = searchRoot,
+		}, { Kit.corner(6), Kit.pad(24, 16), Kit.list(12) }),
+		marker = nil,
+		from = 0,
+		speed = 0,
+		stopped = 0,
+		armed = false,
+	}
+	table.insert(markers, newMarker())
 end
 
 function TravelerView.start()
 	build()
 	Store.on({ "traveler", "role", "phase", "case" }, refresh)
+	Store.on({ "profile" }, function()
+		if gui.Enabled then
+			refresh() -- a new pocket from the shop
+		end
+	end)
 	Net.listen("Question", ask)
+	Net.listen("Search", drawSearch)
+	UserInputService.InputBegan:Connect(function(input)
+		if input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA then
+			press()
+		end
+	end)
+	RunService.Heartbeat:Connect(function()
+		local item = search.marker
+		if item and search.armed then
+			item.Position = UDim2.fromScale(Smuggling.marker(os.clock() - search.from, search.speed), 0.5)
+		end
+	end)
 	local elapsed = 0
 	RunService.Heartbeat:Connect(function(delta)
 		elapsed += delta
@@ -410,7 +625,7 @@ function TravelerView.start()
 		elapsed = 0
 		local state = Store.traveler
 		if state then
-			if state.untilTime or state.mission.deadline then
+			if state.untilTime then
 				statusLabel.Text = statusText(state)
 			end
 			local character = Players.LocalPlayer.Character

@@ -1,6 +1,6 @@
 # Poarta
 
-A Roblox game about the last open gate of a fictional city. Guards check papers, question travelers and decide who gets in. Other players are among the travelers, with quests of their own and good lies. Who guards is drawn before every shift: the longer you travel, the better your chance. ("Poarta" and "Vardena" are working names.)
+A Roblox game about the last open gate of a fictional city. Guards check papers, question travelers and decide who gets in. Other players are among the travelers, with contraband in their pockets and good lies. Who guards is drawn before every shift: the longer you travel, the better your chance. ("Poarta" and "Vardena" are working names.)
 
 ## Play it now
 

@@ -19,6 +19,7 @@ local MapRefs = require(script.Parent.MapRefs)
 local Npcs = require(script.Parent.Npcs)
 local PlayerData = require(script.Parent.PlayerData)
 local State = require(script.Parent.State)
+local TipLine = require(script.Parent.TipLine)
 local Vehicles = require(script.Parent.Vehicles)
 
 export type Entry = {
@@ -48,6 +49,8 @@ Stations.PlayerJudged = Signal.new()
 Stations.PlayerQueue = Signal.new()
 -- set by Travelers: asks a player a question and yields for the answer
 Stations.askPlayer = nil :: ((player: Player, case: Types.Case, question: string) -> Types.FieldValue?)?
+-- (player, case, seconds) → what was found. Set by Travelers.
+Stations.searchPlayer = nil :: ((Player, Types.Case, number) -> string?)?
 
 local stations: { [string]: Station } = {}
 local order: { Station } = {}
@@ -170,6 +173,7 @@ local function spawnNpc(station: Station)
 		entry.model = Npcs.spawn(case.appearance, station.refs.spawn, "Traveler")
 	end
 	table.insert(station.queue, entry)
+	TipLine.considerNpc(case, station.id)
 	advance(station)
 end
 
@@ -218,7 +222,7 @@ local function decide(station: Station, entry: Entry, verdict: Types.Verdict)
 	if entry.kind == "Player" then
 		local player = entry.player
 		if player then
-			Stations.PlayerJudged:fire(player, verdict, session.searched)
+			Stations.PlayerJudged:fire(player, verdict)
 		end
 	elseif verdict == "Approve" then
 		station.refs.folder:SetAttribute("GateOpen", true)
@@ -233,6 +237,12 @@ local function decide(station: Station, entry: Entry, verdict: Types.Verdict)
 	end
 end
 
+-- Hands in somebody's pockets, no reason and nothing found.
+local function onUnfounded(operator: Player)
+	Duty.bonus(operator, -GameConfig.Pay.ComplaintFine, 0, "notice.complaint")
+	Duty.changeCity({ trust = -1 })
+end
+
 local function openSession(station: Station)
 	local operator = station.operator
 	local session = station.session
@@ -241,16 +251,21 @@ local function openSession(station: Station)
 		return
 	end
 	local askPlayer: ((string) -> Types.FieldValue?)? = nil
+	local searchPlayer: ((number) -> string?)? = nil
 	local player = entry.player
 	if player then
 		askPlayer = function(question: string): Types.FieldValue?
 			local ask = Stations.askPlayer
 			return if ask then ask(player, entry.case, question) else nil
 		end
+		searchPlayer = function(seconds: number): string?
+			local search = Stations.searchPlayer
+			return if search then search(player, entry.case, seconds) else nil
+		end
 	end
 	Inspection.open(operator, session, function(verdict)
 		decide(station, entry, verdict)
-	end, { askPlayer = askPlayer })
+	end, { askPlayer = askPlayer, searchPlayer = searchPlayer, onUnfounded = onUnfounded })
 end
 
 -- Calls the next traveler to the window. Yields until they stand there.

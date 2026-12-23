@@ -121,7 +121,7 @@ Characters.List = {
 					line = "story.kess.1",
 					intent = "smuggler",
 					flaws = { "contraband" },
-					contraband = "untaxedTobacco",
+					contraband = "fireworks",
 					bribe = 60,
 					stress = 58,
 				}

@@ -363,87 +363,81 @@ test("the draw: chances are real, add up, and nobody is certain to be forgotten"
 	end
 end)
 
-test("every quest can be finished, in every order, and has all its texts", function()
-	local QuestRun, Quests, Locale = logic("QuestRun"), shared("Config/Quests"), shared("Locale")
-	local rng = shared("Util/Rng").new(9)
-	local kinds = {}
-	for id, quest in Quests.List do
-		kinds[quest.kind .. (quest.purpose or "")] = true
-		for _, name in { "title", "brief", "end" } do
-			truthy(Locale.has(`quest.{id}.{name}`), `quest.{id}.{name}`)
+test("goods: riskier means harder and better paid, and every one has its texts", function()
+	local Smuggling, World, Locale = shared("Config/Smuggling"), shared("Config/World"), shared("Locale")
+	local before
+	for _, good in Smuggling.Goods do
+		truthy(Locale.has("good." .. good.id) and Locale.has("contraband." .. good.id), good.id)
+		local known = false
+		for _, item in World.Contraband do
+			known = known or item.id == good.id
 		end
-		for index, step in quest.steps do
-			if step.order == "riddle" then
-				for _, place in step.places do
-					truthy(Locale.has("riddle." .. place), "riddle." .. place)
-				end
-			else
-				truthy(Locale.has(`quest.{id}.{index}`), `quest.{id}.{index}`)
-				truthy(#step.places <= 4, "markers for every place")
-			end
-			truthy(index == #quest.steps or Locale.has(`quest.{id}.{index}.done`), `quest.{id}.{index}.done`)
-			truthy(not step.carry or Quests.Props[step.carry], "prop")
-			truthy(index > 1 or not step.carry, "nothing suspicious at the window")
+		truthy(known, good.id .. " has consequences")
+		if before then
+			truthy(good.pay > before.pay and good.zone < before.zone and good.heat > before.heat, good.id)
 		end
-		for _ = 1, 40 do
-			local now = 0
-			local run = QuestRun.new(id, rng, now)
-			local event
-			for _ = 1, 400 do
-				event = QuestRun.tick(run, rng, rng:pick(run.open), false, now)
-				if event == "hold" then
-					-- wait at the same place until it counts
-					local place = run.holdPlace
-					repeat
-						now += 0.4
-						event = QuestRun.tick(run, rng, place, false, now)
-					until event
-				end
-				now += 0.4
-				if event == "done" then
-					break
-				end
-			end
-			equal(event, "done", id)
-			equal(run.late, false, id .. " in time")
-			equal(QuestRun.tick(run, rng, nil, false, now), nil, "over is over")
-		end
+		before = good
 	end
-	for _, bonus in Quests.Bonuses do
-		truthy(Locale.has("bonus." .. bonus), bonus)
-	end
-	-- every reason to come has a quest of its own
-	for _, need in { "cleanwork", "cleanfamily", "cleantransit", "cleantourism", "refugee", "smuggler", "spy" } do
-		truthy(kinds[need], need)
-	end
-	for _ = 1, 50 do
-		equal(Quests.List[QuestRun.pick(rng, "clean", "family", {})].purpose, "family")
-	end
+	equal(Smuggling.risk({}, {}), 0, "nothing to talk about")
+	equal(Smuggling.risk({ "goldBars", "goldBars", "goldBars", "goldBars" }, {}), Smuggling.Risk.Max)
+	truthy(Smuggling.risk({ "goldBars" }, { SecretPhone = true }) < Smuggling.risk({ "goldBars" }, {}))
+	truthy(Smuggling.zone("goldBars", { DoubleLining = true }) > Smuggling.zone("goldBars", {}))
+	equal(Smuggling.pockets({ HiddenPocket = true }), Smuggling.pockets({}) + 1)
+	equal(Smuggling.pay({ "fireworks", "goldBars" }, 0), 165)
+	equal(Smuggling.pay({ "fireworks", "goldBars" }, 99), 248, "the chain has an end")
+	equal(Smuggling.marker(0, 1), 0)
+	truthy(math.abs(Smuggling.marker(1.25, 1) - 0.75) < 1e-9, "there and back")
 end)
 
-test("quests: a guard nearby, walking away, and being late", function()
-	local QuestRun = logic("QuestRun")
-	local rng = shared("Util/Rng").new(3)
-	local spy = QuestRun.new("blueprints", rng, 0)
-	equal(QuestRun.tick(spy, rng, "powerstation", true, 1), "seen")
-	equal(QuestRun.tick(spy, rng, "powerstation", true, 2), nil, "said once")
-	equal(QuestRun.tick(spy, rng, "powerstation", false, 3), "hold")
-	equal(QuestRun.tick(spy, rng, "powerstation", true, 5), "seen", "caught in the act")
-	equal(QuestRun.tick(spy, rng, "powerstation", false, 6), "hold")
-	equal(QuestRun.tick(spy, rng, nil, false, 8), "left")
-	equal(QuestRun.tick(spy, rng, "powerstation", false, 9), "hold", "from the start")
-	equal(QuestRun.tick(spy, rng, "powerstation", false, 13.9), nil)
-	equal(QuestRun.tick(spy, rng, "powerstation", false, 14), "step")
-	equal(QuestRun.tick(spy, rng, "powerstation", false, 15), nil, "that place is done")
+test("tips fit the person they are about, and are vague", function()
+	local Tips, Looks, Locale = logic("Tips"), logic("Looks"), shared("Locale")
+	local rng = shared("Util/Rng").new(31)
+	local others, hits = 0, 0
+	for _ = 1, 400 do
+		local look, other = Looks.appearance(rng), Looks.appearance(rng)
+		local clues = Tips.describe(rng, look)
+		equal(#clues, 2)
+		for _, clue in clues do
+			truthy(Locale.has("clue." .. clue), clue)
+		end
+		truthy(Tips.matches(clues, look))
+		others += 1
+		hits += if Tips.matches(clues, other) then 1 else 0
+	end
+	truthy(hits > 0 and hits / others < 0.15, "fits others sometimes: " .. hits)
+end)
 
-	local cake = QuestRun.new("birthday", rng, 0)
-	QuestRun.tick(cake, rng, "bakery", false, 100)
-	equal(QuestRun.tick(cake, rng, "bakery", false, 102), "step")
-	equal(QuestRun.tick(cake, rng, nil, false, 121), nil)
-	equal(QuestRun.tick(cake, rng, nil, false, 122.5), "late")
-	equal(QuestRun.tick(cake, rng, nil, false, 123), nil, "late once")
-	equal(QuestRun.tick(cake, rng, "home", false, 130), "done", "late, but done")
-	equal(cake.late, true)
+test("a search: reasons, hidden goods, and nobody blames a fooled guard", function()
+	local Session, Generator, Rules = logic("Session"), logic("CaseGenerator"), logic("Rules")
+	local rng = shared("Util/Rng").new(8)
+	local ctx = Rules.context(1, 1)
+	local function smuggler()
+		local case = Generator.generate(rng, ctx, { kind = "Pedestrian", intent = "honest", flaws = {} })
+		case.contraband = "goldBars"
+		return Session.new(case, ctx, 1, true)
+	end
+	local fooled = smuggler()
+	equal(fooled:searchReason(), false, "just like that")
+	fooled:search("nothing")
+	equal(fooled.log[#fooled.log].key, "finding.clean", "the guard sees nothing special")
+	equal(fooled:view().found, nil, "and the screen tells no more")
+	local outcome = fooled:decide("Approve", 0)
+	equal(outcome.citation, "fooled")
+	equal(outcome.cash, 0)
+	equal(outcome.incident, nil)
+
+	local arrested = smuggler()
+	arrested:search("nothing")
+	equal(arrested:decide("Arrest", 0).citation, "noEvidence")
+
+	local caught = smuggler()
+	caught:toggleFlag("person")
+	equal(caught:searchReason(), true, "a mark is a reason")
+	caught:search("goldBars")
+	equal(caught:decide("Arrest", 0).grade, "Correct")
+
+	local lazy = smuggler()
+	equal(lazy:decide("Approve", 0).citation, "criminalEntered", "not searching is no excuse")
 end)
 
 test("every text key written in the code exists", function()

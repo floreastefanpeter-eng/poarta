@@ -22,8 +22,7 @@ return {
 		StartWeight = 2,
 		GuardWeight = 1, -- after a shift at the gate
 		ShiftWeight = 2, -- for a shift as a traveler
-		QuestWeight = 0.5, -- for every quest
-		BonusWeight = 0.5, -- if the bonus wish came true as well
+		DeliveryWeight = 0.5, -- for every delivery
 		MaxWeight = 14,
 		DrawSeconds = 5, -- how long the draw is shown
 	},
@@ -36,8 +35,8 @@ return {
 	},
 
 	Actions = { -- seconds a guard spends on each check
-		Search = 4,
-		SearchDog = 1.8,
+		Search = 6,
+		SearchDog = 4.2,
 		UV = 1,
 		Stress = 1.5,
 		Registry = 2,
@@ -53,6 +52,8 @@ return {
 		FlagBonus = 6,
 		FlagPenalty = 4,
 		CitationFine = 15,
+		ComplaintFine = 15, -- searched without a reason, and found nothing
+		NervousAt = 60, -- a stress reading that counts as a reason
 		SevereFine = 35,
 		StreakStep = 5, -- extra cash per consecutive correct decision
 		StreakCap = 30,
@@ -72,6 +73,14 @@ return {
 		{ id = "arrests", target = 2, fromDay = 3, cash = 90, xp = 45 },
 	},
 
+	Tips = {
+		Smuggler = 45, -- percent of NPC smugglers somebody calls about
+		Innocent = 7, -- percent of honest people somebody calls about
+		Delay = { 1, 4 }, -- seconds after they got in line
+		Lifetime = 80,
+		MaxOpen = 4,
+	},
+
 	Bribe = { AuditChance = 0.3, FineMultiplier = 3 },
 
 	City = {
@@ -86,13 +95,12 @@ return {
 		EscapeSeconds = 45, -- stay free this long after the alarm and it counts
 		Xp = 25,
 		ReachRadius = 8,
-		WatchRadius = 38, -- a guard closer than this sees what you do
-		LateShare = 0.6, -- pay when the time ran out
-		LoudShare = 0.8, -- pay when the alarm is still on
-		FirstTimeShare = 0.5, -- extra for a quest never done before
-		BonusCash = 30,
-		BonusXp = 10,
-		SwiftSeconds = 80,
+		LoudShare = 0.8, -- pay while the alarm is still on
+		EmptyPay = 20, -- for a walk with empty pockets
+		HarmShare = 0.5, -- damage of one delivery, shared by all travelers
+		StressPerItem = 7,
+		PressTolerance = 0.6, -- seconds a slow connection may explain
+		ResultSeconds = 0.35, -- how long "hidden" or "found" is shown
 	},
 
 	Events = {

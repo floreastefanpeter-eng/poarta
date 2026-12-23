@@ -15,6 +15,7 @@ local Scoring = {}
 -- What the guard proved before deciding.
 export type Evidence = {
 	searched: boolean,
+	found: boolean?, -- nil: whatever there was
 	uv: { [string]: boolean }, -- document id → was it checked
 	registryHit: boolean,
 	flags: { [string]: boolean },
@@ -46,7 +47,7 @@ function Scoring.hasEvidence(problems: { Types.Problem }, evidence: Evidence): b
 	for _, problem in problems do
 		if problem.level == "Arrest" then
 			local flag = Evaluator.flagId(problem)
-			if problem.code == "contraband" and evidence.searched then
+			if problem.code == "contraband" and evidence.searched and evidence.found ~= false then
 				return true
 			elseif problem.code == "forgedSeal" and problem.doc and evidence.uv[problem.doc] then
 				return true
@@ -161,6 +162,21 @@ function Scoring.evaluate(
 		else
 			city.trust = -6
 		end
+	end
+
+	-- Searched, and the smuggler was quicker. Nobody can blame the guard.
+	if
+		citation == "criminalEntered"
+		and case.contraband
+		and evidence.searched
+		and evidence.found == false
+		and #problems == 1
+	then
+		grade = "Partial"
+		cash = 0
+		xp = Pay.PartialXp
+		citation = "fooled"
+		incident = nil -- it happens when the goods are delivered
 	end
 
 	-- A backpack that had to be opened under today's orders and was not.

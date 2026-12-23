@@ -21,6 +21,7 @@ type SessionData = {
 	asked: { [string]: boolean },
 	uv: { [string]: boolean },
 	searched: boolean,
+	found: string?,
 	stressReading: number?,
 	registry: string?,
 	flags: { [string]: boolean },
@@ -125,18 +126,22 @@ function Session.checkUV(self: Session, docId: string): boolean
 	return false
 end
 
-function Session.search(self: Session)
+-- `result` is what a player failed to hide, or "nothing". Without it the
+-- search finds whatever the script hid.
+function Session.search(self: Session, result: string?)
 	if self.searched then
 		return
 	end
 	self.searched = true
 	local case = self.case
-	if case.contraband then
+	local found = if result == "nothing" then nil else result or case.contraband
+	self.found = found
+	if found then
 		note(self, {
 			kind = "Finding",
 			key = "finding.contraband",
 			params = {
-				item = { format = "contraband", value = case.contraband },
+				item = { format = "contraband", value = found },
 				place = { format = "hidden", value = case.hiddenIn or "coat" },
 			},
 			alert = true,
@@ -144,6 +149,16 @@ function Session.search(self: Session)
 	else
 		note(self, { kind = "Finding", key = "finding.clean" })
 	end
+end
+
+-- What the guard can point at when somebody complains. A tip is checked by
+-- the caller; here count the orders, the tools and a mark on something.
+function Session.searchReason(self: Session): boolean
+	local reading = self.stressReading
+	return next(self.flags) ~= nil
+		or self.registry == "wanted"
+		or (reading ~= nil and reading >= GameConfig.Pay.NervousAt)
+		or (self.case.appearance.backpack and Evaluator.rule(self.ctx, "searchBackpacks") ~= nil)
 end
 
 function Session.measureStress(self: Session): number
@@ -229,6 +244,7 @@ function Session.decide(self: Session, verdict: Types.Verdict, streak: number): 
 	self.decided = true
 	return Scoring.evaluate(self.case, self.ctx, {
 		searched = self.searched,
+		found = self.found ~= nil,
 		uv = self.uv,
 		registryHit = self.registry == "wanted",
 		flags = self.flags,

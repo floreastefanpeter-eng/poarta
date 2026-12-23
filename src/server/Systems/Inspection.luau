@@ -12,6 +12,7 @@ local Types = require(Shared.Types)
 local Session = require(script.Parent.Parent.Logic.Session)
 local PlayerData = require(script.Parent.PlayerData)
 local State = require(script.Parent.State)
+local TipLine = require(script.Parent.TipLine)
 
 type Session = Session.Session
 
@@ -23,6 +24,10 @@ export type Open = {
 	-- lets a player traveler answer instead of the script
 	askPlayer: ((question: string) -> Types.FieldValue?)?,
 	onFinding: ((action: string) -> ())?,
+	-- lets a player traveler hide things during a search; returns what was found
+	searchPlayer: ((seconds: number) -> string?)?,
+	-- somebody was searched without a reason and had nothing
+	onUnfounded: ((guard: Player) -> ())?,
 }
 
 local Inspection = {}
@@ -49,6 +54,8 @@ function Inspection.open(
 		allTools: boolean?,
 		askPlayer: ((string) -> Types.FieldValue?)?,
 		onFinding: ((string) -> ())?,
+		searchPlayer: ((number) -> string?)?,
+		onUnfounded: ((Player) -> ())?,
 	}?
 )
 	opened[player] = {
@@ -58,6 +65,8 @@ function Inspection.open(
 		onDecide = onDecide,
 		askPlayer = if options then options.askPlayer else nil,
 		onFinding = if options then options.onFinding else nil,
+		searchPlayer = if options then options.searchPlayer else nil,
+		onUnfounded = if options then options.onUnfounded else nil,
 	}
 	Inspection.refresh(player)
 end
@@ -78,6 +87,36 @@ local function busy(player: Player, entry: Open, action: string, seconds: number
 	Net.send(player, "Busy", action, seconds)
 	task.wait(seconds)
 	return opened[player] == entry and not entry.session.decided
+end
+
+local function search(player: Player, entry: Open, seconds: number)
+	local session = entry.session
+	-- the reason counts before the search, not after
+	local reason = session:searchReason() or TipLine.fits(session.case.appearance)
+	local searchPlayer = entry.searchPlayer
+	if searchPlayer then
+		if os.clock() < entry.busyUntil then
+			return
+		end
+		entry.busyUntil = os.clock() + seconds + 0.5
+		Net.send(player, "Busy", "Search", seconds)
+		local found = searchPlayer(seconds)
+		entry.busyUntil = 0
+		if opened[player] ~= entry or session.decided then
+			return
+		end
+		session:search(found or "nothing")
+	else
+		if not busy(player, entry, "Search", seconds) then
+			return
+		end
+		session:search()
+	end
+	local onUnfounded = entry.onUnfounded
+	if onUnfounded and not reason and not session.found then
+		onUnfounded(player)
+	end
+	Inspection.refresh(player)
 end
 
 local ACTIONS: { [string]: { tool: string?, power: boolean, seconds: number } } = {
@@ -108,12 +147,14 @@ local function onAction(player: Player, action: string, docId: string?)
 	if action == "Search" and (entry.allTools or PlayerData.owns(player, "SearchDog")) then
 		seconds = GameConfig.Actions.SearchDog
 	end
+	if action == "Search" then
+		search(player, entry, seconds)
+		return
+	end
 	if not busy(player, entry, action, seconds) then
 		return
 	end
-	if action == "Search" then
-		session:search()
-	elseif action == "UV" and docId then
+	if action == "UV" and docId then
 		session:checkUV(docId)
 	elseif action == "Stress" then
 		session:measureStress()

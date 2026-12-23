@@ -35,6 +35,8 @@ local LOOKUPS = {
 	hidden = true,
 	item = true,
 	crime = true,
+	clue = true,
+	ui = true,
 }
 
 function Locale.value(format: string, value: Types.FieldValue): string

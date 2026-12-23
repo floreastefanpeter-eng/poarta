@@ -553,7 +553,7 @@ end
 local function placeNotices()
 	local side = Store.station() ~= nil
 	notices.AnchorPoint = Vector2.new(if side then 1 else 0.5, 0)
-	notices.Position = if side then UDim2.new(1, -14, 0, 80) else UDim2.new(0.5, 0, 0, 56)
+	notices.Position = if side then UDim2.new(1, -14, 0, 68) else UDim2.new(0.5, 0, 0, 56)
 	notices.Size = UDim2.fromOffset(if side then 330 else 400, 200)
 	low.Visible = not side and not Store.drawing()
 	city.Visible = not side or Store.case == nil

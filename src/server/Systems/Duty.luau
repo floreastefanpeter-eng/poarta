@@ -107,7 +107,8 @@ function Duty.headline(key: string, params: { [string]: Types.Param }?)
 	Duty.sendCity()
 end
 
-function Duty.incident(kind: string, who: string?, headline: string?)
+-- `share` softens the damage: many small smugglers are not many disasters.
+function Duty.incident(kind: string, who: string?, headline: string?, share: number?)
 	local spec = Scoring.Incidents[kind]
 	if not spec then
 		return
@@ -117,7 +118,11 @@ function Duty.incident(kind: string, who: string?, headline: string?)
 		params = if who then { name = { format = "text", value = who } } else nil,
 	})
 	Net.sendAll("WorldEvent", "incident", kind, headline)
-	Duty.changeCity(spec.city)
+	local delta: Types.CityDelta = {}
+	for stat, amount in spec.city do
+		delta[stat] = amount * (share or 1)
+	end
+	Duty.changeCity(delta)
 	Duty.sendCity()
 end
 

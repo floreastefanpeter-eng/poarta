@@ -1,6 +1,6 @@
 --!strict
 -- Who is a guard and who is a traveler. Nobody chooses: before every shift the
--- guards are drawn. Working as a traveler and finishing quests raises your
+-- guards are drawn. Every shift as a traveler and every delivery raises your
 -- chance, a shift at the gate lowers it again.
 
 local Players = game:GetService("Players")
@@ -19,6 +19,7 @@ local PlayerData = require(script.Parent.PlayerData)
 local Spawner = require(script.Parent.Spawner)
 local State = require(script.Parent.State)
 local Stations = require(script.Parent.Stations)
+local TipLine = require(script.Parent.TipLine)
 local Travelers = require(script.Parent.Travelers)
 
 local Roles = {}
@@ -97,6 +98,7 @@ Roles.sendOdds = sendOdds
 local function spawnFor(player: Player)
 	if roleOf(player) == "Guard" then
 		Travelers.stop(player)
+		TipLine.send(player)
 		Spawner.guard(player)
 		Combat.give(player, Combat.guardLoadout(player))
 	else
@@ -204,8 +206,8 @@ function Roles.start()
 	Travelers.TookPart:connect(function()
 		sendOdds()
 	end)
-	Travelers.QuestDone:connect(function(player: Player, bonus: boolean)
-		addWeight(player, SETTINGS.QuestWeight + (if bonus then SETTINGS.BonusWeight else 0))
+	Travelers.Delivered:connect(function(player: Player)
+		addWeight(player, SETTINGS.DeliveryWeight)
 		sendOdds()
 	end)
 	Players.PlayerRemoving:Connect(function()

@@ -79,7 +79,7 @@ local steppers = {}
 -- Advances time, running everything that becomes due, in order.
 function Harness.advance(seconds)
 	local target = now + seconds
-	local tick = 0.1
+	local tick = math.clamp(seconds, 0.01, 0.1) -- short steps still move the screen
 	local nextTick = now + tick
 	while true do
 		local best, bestIndex = nil, nil

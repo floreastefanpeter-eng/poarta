@@ -15,7 +15,9 @@ World.Contraband = {
 	{ id = "forgedMoney", harm = "inflation", severity = 1 },
 	{ id = "stolenArt", harm = "blackmarket", severity = 1 },
 	{ id = "spyRadio", harm = "sabotage", severity = 2 },
-	{ id = "untaxedTobacco", harm = "blackmarket", severity = 1 },
+	{ id = "fireworks", harm = "blackmarket", severity = 1 },
+	{ id = "rareEgg", harm = "blackmarket", severity = 1 },
+	{ id = "goldBars", harm = "inflation", severity = 1 },
 }
 
 World.HiddenPedestrian = { "backpackLining", "coat", "shoes", "thermos" }

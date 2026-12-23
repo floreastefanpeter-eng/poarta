@@ -6,7 +6,7 @@ export type ItemSpec = {
 	id: string,
 	price: number,
 	rank: number,
-	kind: "Tool" | "Weapon" | "Style",
+	kind: "Tool" | "Weapon" | "Style" | "Smuggling",
 	order: number,
 }
 
@@ -27,6 +27,10 @@ Progression.Items = {
 	Registry = { id = "Registry", price = 300, rank = 2, kind = "Tool", order = 2 },
 	StressMeter = { id = "StressMeter", price = 450, rank = 2, kind = "Tool", order = 3 },
 	SearchDog = { id = "SearchDog", price = 900, rank = 3, kind = "Tool", order = 4 },
+	-- for travelers, see Config/Smuggling
+	HiddenPocket = { id = "HiddenPocket", price = 350, rank = 1, kind = "Smuggling", order = 9 },
+	DoubleLining = { id = "DoubleLining", price = 600, rank = 2, kind = "Smuggling", order = 10 },
+	SecretPhone = { id = "SecretPhone", price = 800, rank = 2, kind = "Smuggling", order = 11 },
 	Pistol = { id = "Pistol", price = 600, rank = 2, kind = "Weapon", order = 5 },
 	Carbine = { id = "Carbine", price = 1800, rank = 4, kind = "Weapon", order = 6 },
 	UniformWinter = { id = "UniformWinter", price = 400, rank = 1, kind = "Style", order = 7 },

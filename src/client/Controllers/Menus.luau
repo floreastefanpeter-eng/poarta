@@ -11,7 +11,6 @@ local GameConfig = require(Shared.Config.GameConfig)
 local Locale = require(Shared.Locale)
 local Net = require(Shared.Net)
 local Progression = require(Shared.Config.Progression)
-local Quests = require(Shared.Config.Quests)
 local Types = require(Shared.Types)
 local Kit = require(script.Parent.Parent.UI.Kit)
 local Portrait = require(script.Parent.Parent.UI.Portrait)
@@ -518,14 +517,10 @@ local function drawReport(report: Types.ShiftReport)
 		end
 	else
 		entry("report.missions", tostring(report.missionsDone), Color.good)
-		local known = 0
 		local profile = Store.profile
-		if profile then
-			for _ in profile.quests do
-				known += 1
-			end
+		if profile and (profile.stats.bestHaul or 0) > 0 then
+			entry("report.haul", Locale.number(profile.stats.bestHaul) .. " ¤")
 		end
-		entry("report.collection", `{known} / {Quests.Count}`)
 	end
 	entry("report.pay", Locale.number(report.cash) .. " ¤")
 	entry("XP", "+" .. report.xp)

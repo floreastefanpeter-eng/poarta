@@ -32,32 +32,21 @@ export type Profile = {
 	day: number,
 	daily: { day: number, points: number },
 	tutorialDone: boolean,
-	quests: { [string]: number },
 }
 
-export type Mission = {
-	id: string,
-	kind: string,
-	step: number,
-	steps: number,
-	left: number,
-	points: { Vector3 },
-	riddle: string?,
-	deadline: number?,
-	hold: { from: number, seconds: number }?,
-	pay: number,
-	bonus: { id: string, state: string },
-	new: boolean,
-}
+export type Tip = { id: number, station: string, clues: { string }, untilTime: number }
 
 export type Odds = { rows: { { id: number, name: string, chance: number, picked: boolean } }, drawn: boolean }
 
 export type TravelerState = {
 	documents: { Types.Document },
 	appearance: Types.Appearance,
-	problems: { Types.Problem },
-	contraband: string?,
-	mission: Mission,
+	pockets: { string },
+	capacity: number,
+	risk: number,
+	pay: number,
+	chain: number,
+	buyer: Vector3,
 	status: string,
 	queuePosition: number,
 	station: string?,
@@ -73,8 +62,9 @@ local Store = {
 	daily = nil :: any,
 	goal = nil :: { id: string, target: number, progress: number, done: boolean }?,
 	odds = nil :: Odds?,
+	tips = {} :: { Tip },
 	-- fired as (what) with what = "phase" | "profile" | "city" | "case" |
-	-- "traveler" | "role" | "station" | "daily" | "goal" | "odds"
+	-- "traveler" | "role" | "station" | "daily" | "goal" | "odds" | "tips"
 	Changed = Signal.new(),
 }
 
@@ -167,6 +157,10 @@ function Store.start()
 	Net.listen("DailyState", function(payload)
 		Store.daily = payload
 		changed("daily")
+	end)
+	Net.listen("Tips", function(payload)
+		Store.tips = payload
+		changed("tips")
 	end)
 	Net.listen("Odds", function(payload)
 		Store.odds = payload

@@ -10,11 +10,13 @@
 
 **Consequences come later.** Pay and citations arrive after 5–11 s, incidents after 30–75 s, and both feed the four city meters. If one reaches zero the shift is lost.
 
-**Who guards.** Nobody chooses. Every player holds a weight, saved with the profile: a shift as a traveler adds 2, every quest 0.5, a fulfilled bonus another 0.5, and a shift at the gate sets it back to 1 (`GameConfig.Roles`). `Logic/Lottery.luau` turns the weights into real probabilities and draws exactly those, so the percentage on the screen is never a lie. A traveler who never joins a line gains nothing. If the last guard leaves, whoever has the best chance steps in and keeps it. A player alone on a server is always the guard.
+**Who guards.** Nobody chooses. Every player holds a weight, saved with the profile: a shift as a traveler adds 2, every delivery 0.5, and a shift at the gate sets it back to 1 (`GameConfig.Roles`). `Logic/Lottery.luau` turns the weights into real probabilities and draws exactly those, so the percentage on the screen is never a lie. A traveler who never joins a line gains nothing. If the last guard leaves, whoever has the best chance steps in and keeps it. A player alone on a server is always the guard.
 
-**Player travelers** come honest, as a refugee, a smuggler or a spy. They pass by papers, by a good lie, or through one of two old drains in the wall, which raises the alarm.
+**Player travelers are smugglers.** Their papers are in order, their pockets are not. At the bus stop they choose what to carry (`Config/Smuggling.luau`): expensive goods are harder to hide and more people talk about them. In line they can still throw something away. Inside, a buyer waits at a random place. Every delivery in a row pays 10% more, up to 50%. Two old drains lead under the wall as well, but they set off the alarm.
 
-**Quests.** What they do in the city belongs to their reason to come: honest ones follow the purpose in their papers, the others their secret. Twelve quests in `Config/Quests.luau`, built from the same few parts: reach a place, stay there, visit several, search for the right one, solve a riddle, beat a clock, carry something everybody can see, or make sure no guard is near. Every journey also has one bonus wish. Quests never done before come up more often and pay half as much again. A successful smuggler or spy still harms the city.
+**Tip-offs.** Somebody calls the guard room and names two things about the look of a person (`Logic/Tips.luau`). Smuggling NPCs and a few honest people get reported too, so a tip is never proof and never says "player". Tips go to guards only.
+
+**The body search** needs a reason: a tip that fits, a mark on something, a nervous reading, a hit in the registry or the order of the day. Without one, finding nothing costs a fine and some trust. A searched player goes through the pockets one by one and has to stop the marker in the green (Space, tap or A) to hide each item. More items leave less time for each. The guard sees the same few seconds as with an NPC, and "nothing found" when everything was hidden; letting that person in is not held against the guard. The server checks every press; a slow connection may explain 0.6 seconds, not more.
 
 **Interface.** One rule: what you *read* is on paper, what you *press* is dark or colored, and nothing else gets a box.
 - At a post there are three things: the person, a row of questions and checks, and the papers with three stamps. A question you press *becomes* its answer, so there is no separate log.
@@ -31,8 +33,7 @@
 **Returning people.** Six characters come back; what you decided last time changes what they bring. See `src/server/Logic/Characters.luau`.
 
 **Adding things**
-- A new quest: an entry in `Config/Quests.luau` and its texts (`quest.<id>.*`). `tests/logic.luau` plays it and complains about anything missing.
-- A new place: a marker `Destination_<id>` on the map and a riddle.
+- New goods: an entry in `Config/Smuggling.luau`, its consequences in `Config/World.luau` (`Contraband`), and the texts `good.*` and `contraband.*`.
 - A new order: `Rules.luau` (when it appears), `Evaluator.luau` (what breaks it), `Locale/En.luau` (its text).
 - A new document: `Config/Documents.luau`, `CaseGenerator.luau`, texts.
 - A new event: one function and one line in `Systems/Events.luau`.

@@ -324,7 +324,7 @@ test("a full inspection with the real buttons", function()
 	press(withText(inspect, t("ui.stress")))
 	H.advance(2)
 	press(withText(inspect, t("ui.search")))
-	H.advance(4.5)
+	H.advance(6.5)
 	truthy(open.session.searched)
 	truthy(withText(inspect, t("ui.search")):GetAttribute("Disabled"), "searched once")
 	shot("05-inspection-done")
@@ -422,6 +422,17 @@ test("goal of the shift and streak: told with the pay, not before", function()
 	truthy(H.last(player, "Goal").done, "goal reached")
 	truthy(PlayerData.get(player).cash > cash + 60, "goal is paid")
 	truthy(gui("Hud"):FindFirstChild("Streak", true).Visible)
+	clean()
+end)
+
+test("a tip lies on the desk and rings", function()
+	local open = waitCase()
+	system("TipLine").consider(open.session.case.appearance, player:GetAttribute("Station"), 100)
+	H.advance(5)
+	local tip = gui("Inspect"):FindFirstChild("Tip", true)
+	truthy(tip, "the note")
+	truthy(string.find(tip:GetChildren()[3].Text, "jacket") or string.find(tip:GetChildren()[2].Text, "jacket"))
+	shot("26-tip")
 	clean()
 end)
 
@@ -551,33 +562,20 @@ test("the draw with five players: percentages, then the light, then your role", 
 	clean()
 end)
 
-local Travelers = system("Travelers")
 local MapRefs = system("MapRefs")
-local QuestRun = server.require(H.get("ServerScriptService/Server/Logic/QuestRun"))
-local Rng = server.require(H.get("ReplicatedStorage/Shared/Util/Rng"))
+local Smuggling = server.require(H.get("ReplicatedStorage/Shared/Config/Smuggling"))
 
-local function setQuest(id)
-	local fresh = QuestRun.new(id, Rng.new(2), H.now())
-	local quest = Travelers.quest(player)
-	for key in table.clone(quest) do
-		quest[key] = nil
-	end
-	for key, value in fresh do
-		quest[key] = value
-	end
-end
-
-local function markers()
+local function pocketsOf(root)
 	local count = 0
-	for _, item in player:FindFirstChildOfClass("PlayerGui"):GetChildren() do
-		if item.Name == "Goal" and item.Enabled then
+	for _, item in root:FindFirstChild("Pockets", true):GetChildren() do
+		if item:IsA("TextButton") and item.Text ~= "" then
 			count += 1
 		end
 	end
 	return count
 end
 
-test("the traveler's side: quest, papers, question, the way through the city", function()
+test("the traveler's side: pockets, line, question, body search, buyer", function()
 	waitPhase("Shift")
 	equal(player:GetAttribute("Role"), "Traveler")
 	truthy(gui("Traveler").Enabled)
@@ -590,7 +588,16 @@ test("the traveler's side: quest, papers, question, the way through the city", f
 	H.fire(guard, "Operate", "BoothA")
 	H.advance(1)
 	truthy(string.find(gui("Hud"):FindFirstChild("Goal", true).Text, "%%"), "chance on the HUD")
+	local mission = gui("Traveler"):FindFirstChild("Mission", true)
+	equal(pocketsOf(mission), 1, "something to start with")
+	press(mission:FindFirstChild("goldBars", true))
+	press(mission:FindFirstChild("stolenArt", true))
+	equal(pocketsOf(mission), 3)
+	truthy(mission:FindFirstChild("rareEgg", true):GetAttribute("Disabled"), "full")
 	shot("13-traveler")
+	press(mission:FindFirstChild("Pocket1", true))
+	equal(pocketsOf(mission), 2, "tapping takes it out")
+	press(mission:FindFirstChild("spyRadio", true))
 	press(withText(gui("Hud"), t("ui.BoothA")))
 	for _ = 1, 120 do
 		local state = H.last(player, "Traveler")
@@ -604,7 +611,6 @@ test("the traveler's side: quest, papers, question, the way through the city", f
 		H.advance(1.1)
 	end
 	equal(H.last(player, "Traveler").status, "Called")
-	equal(markers(), 1, "the window is marked")
 	shot("14-called")
 	H.teleport(player, MapRefs.stations()[1].window.Position)
 	H.advance(1)
@@ -615,49 +621,66 @@ test("the traveler's side: quest, papers, question, the way through the city", f
 	shot("15-question")
 	press(withText(question, Locale.value("days", truth)))
 	H.advance(0.5)
-	setQuest("postcards")
+
+	H.fire(guard, "Action", "Search", nil)
+	H.advance(0.1)
+	truthy(gui("Search").Enabled, "the search is on the screen")
+	local input = H.signal(H.game:GetService("UserInputService"), "InputBegan")
+	for index = 1, 3 do
+		local payload = H.last(player, "Search")
+		equal(payload.index, index)
+		local marker = gui("Search"):FindFirstChild("Marker", true)
+		-- press as soon as the marker on the screen is in the green
+		for _ = 1, 60 do
+			H.advance(0.03)
+			if math.abs(marker.Position.X.Scale - payload.center) < payload.width / 2 - 0.01 then
+				break
+			end
+		end
+		if index == 2 then
+			shot("16-search")
+		end
+		if index < 3 then
+			input:Fire({ KeyCode = roblox.Enum.KeyCode.Space }, false)
+			H.advance(0.15)
+			equal(H.last(player, "Search").results[index], "hidden", "pocket " .. index)
+			truthy(withText(gui("Search"), t("search.hidden")))
+		end
+		while H.last(player, "Search") and H.last(player, "Search").index == index do
+			H.advance(0.05)
+		end
+		if index == 3 then
+			break
+		end
+	end
+	H.advance(0.3)
+	equal(gui("Search").Enabled, false)
+	local open = system("Inspection").current(guard)
+	equal(open.session.found, "spyRadio", "the one nobody pressed for")
+	equal(#H.last(player, "Traveler").pockets, 2, "two are safe")
+
 	H.fire(guard, "Decide", "Approve")
 	H.advance(1)
 	equal(H.last(player, "Traveler").status, "Approved")
-	equal(markers(), 3, "three sights")
 	-- the gate opens for a stamped traveler only
 	local gate = H.game:GetService("CollectionService"):GetTagged("Gate")[1]
 	equal(gate.CanCollide, false)
-	H.teleport(player, MapRefs.destination("square").Position)
-	H.advance(1.4)
-	truthy(gui("Traveler"):FindFirstChild("Hold", true).Visible, "the bar fills")
-	shot("16-quest")
-	H.advance(4)
-	equal(markers(), 2)
-	equal(gui("Traveler"):FindFirstChild("Hold", true).Visible, false)
-
-	setQuest("letters")
-	H.teleport(player, roblox.Vector3.new(0, 0, -60))
+	shot("22-deliver")
+	local cash = PlayerData.get(player).cash
+	H.teleport(player, H.last(player, "Traveler").buyer)
 	H.advance(1)
-	H.teleport(player, MapRefs.destination(Travelers.quest(player).open[1]).Position)
-	H.advance(3)
-	equal(markers(), 0, "a riddle has no marker")
-	shot("22-riddle")
-
-	setQuest("birthday")
-	H.teleport(player, MapRefs.destination("bakery").Position)
-	H.advance(3.4)
-	equal(markers(), 1)
-	shot("23-clock")
-	H.teleport(player, MapRefs.destination("home").Position)
-	H.advance(1)
-	equal(PlayerData.get(player).quests.birthday, 1)
+	truthy(PlayerData.get(player).cash > cash)
 	equal(H.last(player, "Traveler").status, "Outside")
 	H.advance(0.5)
 	shot("24-done")
 	clean()
 end)
 
-test("the newspaper of a traveler shows quests and the next chance", function()
+test("the newspaper of a traveler shows the best haul and the next chance", function()
 	waitPhase("Report")
 	H.advance(1.2)
 	truthy(gui("Report").Enabled)
-	truthy(withText(gui("Report"), t("report.collection")))
+	truthy(withText(gui("Report"), t("report.haul")))
 	truthy(withText(gui("Report"), t("report.chance")))
 	shot("25-report-traveler")
 	press(withText(gui("Report"), t("ui.close")))

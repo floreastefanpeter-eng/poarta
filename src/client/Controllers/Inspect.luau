@@ -37,6 +37,7 @@ local desk: ScrollingFrame
 local cells: Frame
 local facts: Frame -- scale, plate and model of a vehicle
 local today: Frame
+local tips: Frame -- what an anonymous caller said
 local stamps: Frame
 local face: Frame
 local speech: Frame
@@ -130,7 +131,7 @@ local function buildOrders()
 			Kit.paragraph(Inspect.ruleText(rule), 18, { FontFace = Kit.Font.bold, TextColor3 = Color.ink }),
 		})
 	end
-	for index, key in { "rule.base", "rule.cargo" } do
+	for index, key in { "rule.base", "rule.cargo", "rule.search" } do
 		Kit.paragraph(Locale.t(key), 17, {
 			TextColor3 = ink,
 			Size = UDim2.new(1, -10, 0, 0),
@@ -421,6 +422,45 @@ local function drawCells(view: Types.CaseView)
 					Net.fire("Flag", row[1])
 				end,
 			})
+		end
+	end
+end
+
+-- ── Tips ────────────────────────────────────────────────────────────────────
+
+-- Notes from the guard room. Nobody says whom they mean: compare it yourself.
+local function drawTips()
+	Kit.clear(tips)
+	local station = Store.station()
+	local now = workspace:GetServerTimeNow()
+	local shown = 0
+	for index = #Store.tips, 1, -1 do
+		local tip = Store.tips[index]
+		if tip.station == station and tip.untilTime > now and shown < 2 then
+			shown += 1
+			new("Frame", {
+				Name = "Tip",
+				Size = UDim2.new(1, 0, 0, 34),
+				BackgroundColor3 = Color.amber,
+				LayoutOrder = -shown,
+				Parent = tips,
+			}, {
+				Kit.corner(4),
+				Kit.label(Locale.t("tip.label"), 15, {
+					Position = UDim2.fromOffset(10, 0),
+					Size = UDim2.new(0, 34, 1, 0),
+					FontFace = Kit.Font.bold,
+					TextColor3 = Color.ink,
+				}),
+				Kit.label(Locale.value("clue", tip.clues[1]) .. ", " .. Locale.value("clue", tip.clues[2]), 18, {
+					Position = UDim2.fromOffset(46, 0),
+					Size = UDim2.new(1, -54, 1, 0),
+					FontFace = Kit.Font.typed,
+					TextColor3 = Color.ink,
+					TextTruncate = Enum.TextTruncate.AtEnd,
+				}),
+			})
+			task.delay(tip.untilTime - now + 0.1, drawTips)
 		end
 	end
 end
@@ -796,6 +836,14 @@ local function build()
 		BackgroundTransparency = 1,
 		Parent = root,
 	}, { Kit.list(8, true, "Right") })
+	tips = new("Frame", {
+		Name = "Tips",
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -MARGIN, 1, -(above + CELL + 10)),
+		Size = UDim2.fromOffset(330, 74),
+		BackgroundTransparency = 1,
+		Parent = root,
+	}, { Kit.list(6, false, "Right", "Bottom") })
 	face = new("Frame", {
 		Name = "Face",
 		AnchorPoint = Vector2.new(0, 1),
@@ -825,6 +873,17 @@ end
 function Inspect.start()
 	build()
 	Store.on({ "case", "station", "daily", "profile" }, Inspect.refresh)
+	local heard = 0
+	Store.on({ "tips", "station" }, function()
+		drawTips()
+		local newest = Store.tips[#Store.tips]
+		if newest and newest.id > heard then
+			heard = newest.id
+			if newest.station == Store.station() then
+				Sounds.play("next")
+			end
+		end
+	end)
 	Tutorial.Changed:connect(Inspect.refresh)
 	Net.listen("Busy", function(action: string, seconds: number)
 		if action == "Ask" then

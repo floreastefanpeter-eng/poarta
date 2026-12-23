@@ -1,7 +1,7 @@
 --!strict
--- Player travelers: a false or true identity, a secret mission, and three ways
--- into the city: honest papers, a good lie, or a hole in the fence. What they
--- do inside is a quest that belongs to their reason to come (Config/Quests).
+-- Player travelers are smugglers. They fill their pockets, get past the guard
+-- (or through a hole in the wall) and bring the goods to a buyer. If a guard
+-- searches them, every item has to be hidden at the right moment.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -9,13 +9,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.Config.GameConfig)
 local Net = require(Shared.Net)
-local Quests = require(Shared.Config.Quests)
 local Rng = require(Shared.Util.Rng)
 local Signal = require(Shared.Util.Signal)
+local Smuggling = require(Shared.Config.Smuggling)
 local Types = require(Shared.Types)
 local CaseGenerator = require(script.Parent.Parent.Logic.CaseGenerator)
-local Evaluator = require(script.Parent.Parent.Logic.Evaluator)
-local QuestRun = require(script.Parent.Parent.Logic.QuestRun)
 local Scoring = require(script.Parent.Parent.Logic.Scoring)
 local Combat = require(script.Parent.Combat)
 local Duty = require(script.Parent.Duty)
@@ -24,16 +22,14 @@ local PlayerData = require(script.Parent.PlayerData)
 local Spawner = require(script.Parent.Spawner)
 local State = require(script.Parent.State)
 local Stations = require(script.Parent.Stations)
+local TipLine = require(script.Parent.TipLine)
 
 type Status = "Outside" | "Queued" | "Called" | "Inspected" | "Approved" | "Wanted" | "Cell"
-type Bonus = { id: string, state: "open" | "won" | "lost" }
 
 type Run = {
 	case: Types.Case,
-	kind: string, -- clean, refugee, smuggler, spy
-	quest: QuestRun.State,
-	bonus: Bonus,
-	enteredAt: number?, -- first step into the city
+	pockets: { string },
+	buyer: string, -- where the goods go
 	status: Status,
 	position: number,
 	station: string?,
@@ -43,51 +39,42 @@ type Run = {
 	token: number,
 }
 
+local SETTINGS = GameConfig.Traveler
+local BUYERS = {
+	"bakery",
+	"clinic",
+	"workshop",
+	"safehouse",
+	"warehouse",
+	"powerstation",
+	"townhall",
+	"square",
+	"home",
+	"terminal",
+}
+
 local Travelers = {}
-Travelers.QuestDone = Signal.new() -- (player, bonusWon)
+Travelers.Delivered = Signal.new() -- (player)
 Travelers.TookPart = Signal.new() -- (player)
 
 local runs: { [Player]: Run } = {}
 local parts: { [Player]: boolean } = {} -- really played as a traveler this shift
+local lastLoad: { [Player]: { string } } = {} -- packed again for the next run
+local chains: { [Player]: number } = {} -- deliveries in a row
+local told: { [Player]: boolean } = {} -- knows about the drains
 local rng = Rng.new(os.time() + 77)
 local tokens = 0
 
 type PendingQuestion = { options: { Types.FieldValue }, answer: Types.FieldValue?, asked: number }
 local questions: { [Player]: PendingQuestion } = {}
-local mistaken: { [Player]: boolean } = {} -- gave a wrong answer on this journey
 
--- `os.clock` belongs to this server; clients count in server time.
-local function serverTime(clock: number): number
-	return workspace:GetServerTimeNow() + (clock - os.clock())
-end
+-- One pocket of a running search.
+type Round = { started: number, seconds: number, speed: number, center: number, width: number, hidden: boolean? }
+local rounds: { [Player]: Round } = {}
 
-local function questView(player: Player, run: Run)
-	local quest = run.quest
-	local spec = QuestRun.spec(quest)
-	local step = QuestRun.current(quest)
+local function itemsOf(player: Player): { [string]: boolean }
 	local profile = PlayerData.get(player)
-	local riddle = step ~= nil and step.order == "riddle"
-	local points = {}
-	if not riddle then
-		for _, place in quest.open do
-			table.insert(points, MapRefs.destination(place).Position)
-		end
-	end
-	local holdAt = quest.holdAt
-	return {
-		id = quest.id,
-		kind = run.kind,
-		step = quest.step,
-		steps = #spec.steps,
-		left = #quest.open,
-		points = points,
-		riddle = if riddle then quest.open[1] else nil,
-		deadline = if quest.deadline then serverTime(quest.deadline) else nil,
-		hold = if holdAt and step then { from = serverTime(holdAt), seconds = step.hold } else nil,
-		pay = spec.pay,
-		bonus = run.bonus,
-		new = profile ~= nil and profile.quests[quest.id] == nil,
-	}
+	return if profile then profile.items else {}
 end
 
 local function send(player: Player)
@@ -96,16 +83,17 @@ local function send(player: Player)
 		Net.send(player, "Traveler", nil)
 		return
 	end
-	local problems = {}
-	for _, problem in Evaluator.problems(run.case, State.ctx) do
-		table.insert(problems, { code = problem.code, doc = problem.doc, field = problem.field, param = problem.param })
-	end
+	local items = itemsOf(player)
+	local chain = chains[player] or 0
 	Net.send(player, "Traveler", {
 		documents = run.case.documents,
 		appearance = run.case.appearance,
-		problems = problems,
-		contraband = run.case.contraband,
-		mission = questView(player, run),
+		pockets = run.pockets,
+		capacity = Smuggling.pockets(items),
+		risk = Smuggling.risk(run.pockets, items),
+		pay = if #run.pockets > 0 then Smuggling.pay(run.pockets, chain) else SETTINGS.EmptyPay,
+		chain = chain,
+		buyer = MapRefs.destination(run.buyer).Position,
 		status = run.status,
 		queuePosition = run.position,
 		station = run.station,
@@ -120,41 +108,32 @@ local function setStatus(player: Player, run: Run, status: Status)
 	send(player)
 end
 
+-- The guard's side of the truth: what the case hides is what the pockets hold.
+local function syncCase(run: Run)
+	run.case.contraband = run.pockets[1]
+	run.case.hiddenIn = if run.pockets[1] then "coat" else nil
+	run.case.intent = if run.pockets[1] then "smuggler" else "honest"
+end
+
 local function newRun(player: Player): Run
-	local kind = rng:weighted({ clean = 40, refugee = 18, smuggler = 26, spy = 16 })
-	local flaws: { string } = {}
-	local intent = "honest"
-	if kind == "refugee" then
-		intent = "mistake"
-		flaws = { rng:pick({ "expired", "missing", "nameMismatch" }) }
-	elseif kind == "smuggler" then
-		intent = "smuggler"
-		flaws = { "contraband" }
-	elseif kind == "spy" then
-		intent = "spy"
-		flaws = { rng:pick({ "forgedSeal", "photoMismatch" }) }
-	end
-	local case = CaseGenerator.generate(rng, State.ctx, { kind = "Pedestrian", intent = intent, flaws = flaws })
-	case.stress = rng:int(25, 45)
+	-- the papers are fine; only the pockets are not
+	local case = CaseGenerator.generate(rng, State.ctx, { kind = "Pedestrian", intent = "honest", flaws = {} })
+	case.stress = rng:int(20, 40)
 	tokens += 1
-	local profile = PlayerData.get(player)
-	local id = QuestRun.pick(rng, kind, case.answers.purpose, if profile then profile.quests else {})
-	return {
+	local pockets = table.clone(lastLoad[player] or { Smuggling.Goods[1].id })
+	while #pockets > Smuggling.pockets(itemsOf(player)) do
+		table.remove(pockets)
+	end
+	local run: Run = {
 		case = case,
-		kind = kind,
-		quest = QuestRun.new(id, rng, os.clock()),
-		bonus = { id = rng:pick(Quests.Bonuses), state = "open" },
+		pockets = pockets,
+		buyer = rng:pick(BUYERS),
 		status = "Outside",
 		position = 0,
 		token = tokens,
 	}
-end
-
-local function settleBonus(run: Run, id: string, won: boolean)
-	local bonus = run.bonus
-	if bonus.id == id and bonus.state == "open" then
-		bonus.state = if won then "won" else "lost"
-	end
+	syncCase(run)
+	return run
 end
 
 local function takePart(player: Player)
@@ -177,18 +156,23 @@ end
 function Travelers.begin(player: Player)
 	Stations.withdraw(player)
 	questions[player] = nil
-	mistaken[player] = nil
+	rounds[player] = nil
 	local run = newRun(player)
 	runs[player] = run
 	Spawner.traveler(player, run.case.appearance)
-	Combat.give(player, if run.case.contraband == "pistols" then { "Pistol" } else {})
+	Combat.give(player, {})
 	setStatus(player, run, "Outside")
+	if State.phase == "Shift" and not told[player] then
+		told[player] = true
+		Duty.notice(player, "traveler.drains", "warn")
+	end
 end
 
 function Travelers.stop(player: Player)
 	if runs[player] then
 		runs[player] = nil
 		questions[player] = nil
+		rounds[player] = nil
 		Stations.withdraw(player)
 		player:SetAttribute("Wanted", nil)
 		player:SetAttribute("Stamped", nil)
@@ -216,15 +200,15 @@ local function imprison(player: Player)
 		return
 	end
 	Stations.withdraw(player)
-	local cells = MapRefs.points("Cell")
+	chains[player] = nil
 	Combat.give(player, {})
-	Spawner.teleport(player, rng:pick(cells))
+	Spawner.teleport(player, rng:pick(MapRefs.points("Cell")))
 	run.untilTime = workspace:GetServerTimeNow() + GameConfig.Cell.PlayerSeconds
 	setStatus(player, run, "Cell")
 	restartAfter(player, GameConfig.Cell.PlayerSeconds)
 end
 
-local function onJudged(player: Player, verdict: Types.Verdict, searched: boolean)
+local function onJudged(player: Player, verdict: Types.Verdict)
 	local run = runs[player]
 	if not run then
 		return
@@ -232,8 +216,6 @@ local function onJudged(player: Player, verdict: Types.Verdict, searched: boolea
 	questions[player] = nil
 	if verdict == "Approve" then
 		Duty.notice(player, "traveler.approved", "good")
-		settleBonus(run, "unsearched", not searched)
-		settleBonus(run, "flawless", not mistaken[player])
 		setStatus(player, run, "Approved")
 	elseif verdict == "Deny" then
 		Duty.bonus(player, 5, 5, "traveler.denied")
@@ -246,47 +228,175 @@ local function onJudged(player: Player, verdict: Types.Verdict, searched: boolea
 	end
 end
 
-local function completeQuest(player: Player, run: Run)
-	local settings = GameConfig.Traveler
-	local quest = run.quest
-	local pay = QuestRun.spec(quest).pay
-	if quest.late then
-		pay *= settings.LateShare
-	end
-	if run.status == "Wanted" then
-		pay *= settings.LoudShare -- noisy work pays less
-	end
-	settleBonus(run, "quiet", true)
-	settleBonus(run, "swift", os.clock() - (run.enteredAt or 0) <= settings.SwiftSeconds)
-	local bonus = run.bonus.state == "won"
-	local profile = PlayerData.get(player)
-	local first = profile ~= nil and profile.quests[quest.id] == nil
-	Duty.tally(player).missionsDone += 1
-	PlayerData.update(player, function(data)
-		data.stats.missions += 1
-		data.quests[quest.id] = (data.quests[quest.id] or 0) + 1
-	end)
-	-- everything in one sum, and one line that says why it is more
-	local extra = (if first then QuestRun.spec(quest).pay * settings.FirstTimeShare else 0)
-		+ (if bonus then settings.BonusCash else 0)
-	local xp = settings.Xp + (if bonus then settings.BonusXp else 0)
-	Duty.bonus(player, math.floor(pay + extra), xp, `quest.{quest.id}.end`)
-	if extra > 0 then
-		local key = if first and bonus then "traveler.both" elseif first then "traveler.firstTime" else "traveler.bonus"
-		Duty.notice(player, key, "good", { cash = { format = "cash", value = math.floor(extra) } })
-	end
-	Travelers.QuestDone:fire(player, bonus)
+-- ── Pockets ─────────────────────────────────────────────────────────────────
 
-	local contraband = run.case.contraband
-	local name = run.case.name
-	if contraband then
-		Duty.later(8, function()
-			Duty.incident(Scoring.contrabandInfo(contraband).harm, name)
+local function onPack(player: Player, action: string, id: string)
+	local run = runs[player]
+	if not run then
+		return
+	end
+	if action == "add" then
+		-- goods are only sold at the bus stop
+		if run.status ~= "Outside" or run.untilTime or not Smuggling.good(id) then
+			return
+		end
+		if #run.pockets >= Smuggling.pockets(itemsOf(player)) then
+			return
+		end
+		table.insert(run.pockets, id)
+	elseif action == "drop" then
+		-- whoever gets cold feet in line can still throw something away
+		if run.status ~= "Outside" and run.status ~= "Queued" and run.status ~= "Called" then
+			return
+		end
+		local index = table.find(run.pockets, id)
+		if not index then
+			return
+		end
+		table.remove(run.pockets, index)
+	else
+		return
+	end
+	if run.status == "Outside" then
+		lastLoad[player] = table.clone(run.pockets)
+	end
+	syncCase(run)
+	send(player)
+end
+
+-- ── The body search ─────────────────────────────────────────────────────────
+
+local function onHide(player: Player, claimed: number)
+	local round = rounds[player]
+	if not round or round.hidden ~= nil then
+		return
+	end
+	-- The player reacts to what they see, and that is a little behind us. Their
+	-- own stopwatch counts as long as the connection can explain the gap.
+	local elapsed = os.clock() - round.started
+	local at = claimed
+	if claimed < 0 or claimed > elapsed + 0.05 or elapsed - claimed > SETTINGS.PressTolerance then
+		at = elapsed
+	end
+	local marker = Smuggling.marker(at, round.speed)
+	round.hidden = math.abs(marker - round.center) <= round.width / 2 + 0.008
+end
+
+-- Goes through the pockets one by one. Takes exactly `seconds`, whatever they
+-- hold: the guard must not be able to tell a player from an NPC by the time.
+-- Returns what was found, if anything.
+local function searchPlayer(player: Player, case: Types.Case, seconds: number): string?
+	local run = runs[player]
+	local finish = os.clock() + seconds
+	if not run or run.case ~= case then
+		task.wait(seconds)
+		return case.contraband
+	end
+	local token = run.token
+	local items = itemsOf(player)
+	local pockets = table.clone(run.pockets)
+	local results: { string } = {}
+	local found: { string } = {}
+	Spawner.freeze(player, true)
+	if #pockets == 0 then
+		Net.send(player, "Search", { pockets = pockets, results = results, seconds = seconds })
+	end
+	local slot = seconds / math.max(1, #pockets)
+	for index, id in pockets do
+		local width = Smuggling.zone(id, items)
+		local speed = Smuggling.speed(index)
+		-- somewhere the marker gets to in time, even with a dog in a hurry
+		local first = 0.12 + width / 2
+		local last = math.min(0.88 - width / 2, speed * (slot - SETTINGS.ResultSeconds) * 0.8)
+		local round: Round = {
+			started = os.clock(),
+			seconds = slot,
+			speed = speed,
+			center = first + rng:next() * math.max(0, last - first),
+			width = width,
+		}
+		rounds[player] = round
+		local function show()
+			Net.send(player, "Search", {
+				pockets = pockets,
+				results = results,
+				index = index,
+				seconds = slot,
+				speed = round.speed,
+				center = round.center,
+				width = round.width,
+			})
+		end
+		show()
+		-- the last moment of every pocket shows the result
+		local limit = round.started + slot - SETTINGS.ResultSeconds
+		while round.hidden == nil and os.clock() < limit do
+			if runs[player] ~= run or player.Parent ~= Players then
+				break
+			end
+			task.wait(0.05)
+		end
+		local hidden = round.hidden == true
+		rounds[player] = nil
+		results[index] = if hidden then "hidden" else "found"
+		if not hidden then
+			table.insert(found, id)
+		end
+		show()
+		task.wait(math.max(0, round.started + slot - os.clock()))
+	end
+	task.wait(math.max(0, finish - os.clock()))
+	Spawner.freeze(player, false)
+	Net.send(player, "Search", nil)
+	if runs[player] == run and run.token == token and #found > 0 then
+		-- what the guard finds, the guard keeps
+		for _, id in found do
+			local at = table.find(run.pockets, id)
+			if at then
+				table.remove(run.pockets, at)
+			end
+		end
+		chains[player] = nil
+		send(player)
+	end
+	return found[1]
+end
+
+-- ── In the city ─────────────────────────────────────────────────────────────
+
+local function deliver(player: Player, run: Run)
+	local chain = chains[player] or 0
+	local pay = if #run.pockets > 0 then Smuggling.pay(run.pockets, chain) else SETTINGS.EmptyPay
+	if run.status == "Wanted" then
+		pay = math.floor(pay * SETTINGS.LoudShare) -- noisy work pays less
+	end
+	if #run.pockets > 0 then
+		chains[player] = chain + 1
+		Duty.tally(player).missionsDone += 1
+		PlayerData.update(player, function(profile)
+			profile.stats.missions += 1
+			profile.stats.bestHaul = math.max(profile.stats.bestHaul, pay)
 		end)
-	elseif run.kind == "spy" then
+		Duty.bonus(player, pay, SETTINGS.Xp, "traveler.delivered")
+		Travelers.Delivered:fire(player)
+		-- the city pays for the worst of it
+		local worst = Scoring.contrabandInfo(run.pockets[1])
+		for _, id in run.pockets do
+			local info = Scoring.contrabandInfo(id)
+			if info.severity > worst.severity then
+				worst = info
+			end
+		end
+		local name = run.case.name
 		Duty.later(8, function()
-			Duty.incident("sabotage", name)
+			local travelers = 0
+			for _ in runs do
+				travelers += 1
+			end
+			Duty.incident(worst.harm, name, nil, math.min(SETTINGS.HarmShare, 1 / math.max(1, travelers)))
 		end)
+	else
+		Duty.bonus(player, pay, 5, "traveler.empty")
 	end
 	Travelers.begin(player)
 end
@@ -297,56 +407,6 @@ local function rootPosition(player: Player): Vector3?
 	return if root then root.Position else nil
 end
 
-local function flat(offset: Vector3): number
-	return Vector3.new(offset.X, 0, offset.Z).Magnitude
-end
-
-local function guardNear(position: Vector3): boolean
-	for _, other in Players:GetPlayers() do
-		if other:GetAttribute("Role") == "Guard" then
-			local at = rootPosition(other)
-			if at and flat(at - position) < GameConfig.Traveler.WatchRadius then
-				return true
-			end
-		end
-	end
-	return false
-end
-
--- One look at the quest. Returns false when the journey is over.
-local function follow(player: Player, run: Run, position: Vector3): boolean
-	local quest = run.quest
-	local near: string? = nil
-	local nearest = GameConfig.Traveler.ReachRadius
-	for _, place in quest.open do
-		local distance = flat(MapRefs.destination(place).Position - position)
-		if distance < nearest then
-			near, nearest = place, distance
-		end
-	end
-	local finished = quest.step
-	local event = QuestRun.tick(quest, rng, near, guardNear(position), os.clock())
-	if not event then
-		return true
-	end
-	if event == "done" then
-		completeQuest(player, run)
-		return false
-	elseif event == "step" then
-		Duty.notice(player, `quest.{quest.id}.{finished}.done`, "good")
-		local step = QuestRun.current(quest)
-		Spawner.carry(player, if step then step.carry else nil)
-	elseif event == "late" then
-		Duty.notice(player, "traveler.late", "bad")
-	elseif event == "seen" then
-		Duty.notice(player, "traveler.seen", "warn")
-	elseif event == "wrong" then
-		Duty.notice(player, "traveler.wrongPlace." .. rng:int(1, 3), "warn")
-	end
-	send(player)
-	return true
-end
-
 local function watch(player: Player, run: Run)
 	local position = rootPosition(player)
 	if not position or run.status == "Cell" then
@@ -354,23 +414,17 @@ local function watch(player: Player, run: Run)
 	end
 	local inCity = MapRefs.inZone("City", position)
 	local now = os.clock()
-	if inCity and not run.enteredAt then
-		run.enteredAt = now
-	end
 
 	if inCity and run.status ~= "Approved" and run.status ~= "Wanted" then
 		local since = run.illegalSince
 		if not since then
 			run.illegalSince = now
 			Duty.notice(player, "traveler.trespass", "warn")
-		elseif now - since > GameConfig.Traveler.IllegalEntryGrace then
+		elseif now - since > SETTINGS.IllegalEntryGrace then
 			Stations.withdraw(player)
 			takePart(player)
-			for _, id in { "quiet", "flawless", "unsearched" } do
-				settleBonus(run, id, false)
-			end
 			run.alarmAt = now
-			run.untilTime = workspace:GetServerTimeNow() + GameConfig.Traveler.EscapeSeconds
+			run.untilTime = workspace:GetServerTimeNow() + SETTINGS.EscapeSeconds
 			setStatus(player, run, "Wanted")
 			Duty.noticeRole("Guard", "notice.intruder", "bad")
 			Net.sendAll("WorldEvent", "intruder", player.UserId)
@@ -379,13 +433,15 @@ local function watch(player: Player, run: Run)
 		run.illegalSince = nil
 	end
 
-	if run.status == "Approved" or run.status == "Wanted" then
-		if inCity and not follow(player, run, position) then
+	if inCity and (run.status == "Approved" or run.status == "Wanted") then
+		local offset = MapRefs.destination(run.buyer).Position - position
+		if Vector3.new(offset.X, 0, offset.Z).Magnitude < SETTINGS.ReachRadius then
+			deliver(player, run)
 			return
 		end
 	end
 	local alarmAt = run.alarmAt
-	if run.status == "Wanted" and alarmAt and now - alarmAt > GameConfig.Traveler.EscapeSeconds then
+	if run.status == "Wanted" and alarmAt and now - alarmAt > SETTINGS.EscapeSeconds then
 		-- the guards lost the trail: blend in with the crowd
 		Duty.notice(player, "traveler.lostThem", "good")
 		run.alarmAt = nil
@@ -433,7 +489,6 @@ local function askPlayer(player: Player, case: Types.Case, question: string): Ty
 		case.stress = math.min(100, case.stress + 10)
 	end
 	if answer ~= truth then
-		mistaken[player] = true
 		case.stress = math.min(100, case.stress + 15)
 	end
 	return answer
@@ -443,14 +498,9 @@ function Travelers.has(player: Player): boolean
 	return runs[player] ~= nil
 end
 
--- The quest of a player, for tests and other systems.
-function Travelers.quest(player: Player): QuestRun.State?
-	local run = runs[player]
-	return if run then run.quest else nil
-end
-
 function Travelers.init()
 	Stations.askPlayer = askPlayer
+	Stations.searchPlayer = searchPlayer
 end
 
 function Travelers.start()
@@ -489,12 +539,17 @@ function Travelers.start()
 		if not run or run.status ~= "Outside" or run.untilTime then
 			return
 		end
-		if Stations.enqueue(player, run.case, stationId) then
-			takePart(player)
-		else
+		if not Stations.enqueue(player, run.case, stationId) then
 			Duty.notice(player, "notice.queueFull", "warn")
+			return
 		end
+		takePart(player)
+		-- a full coat is a nervous coat
+		run.case.stress = math.min(70, run.case.stress + #run.pockets * SETTINGS.StressPerItem)
+		TipLine.consider(run.case.appearance, stationId, Smuggling.risk(run.pockets, itemsOf(player)))
 	end)
+	Net.on("Pack", onPack)
+	Net.on("Hide", onHide)
 	Net.on("AnswerQuestion", function(player, index: number)
 		local pending = questions[player]
 		if pending and pending.answer == nil then
@@ -504,8 +559,11 @@ function Travelers.start()
 	Players.PlayerRemoving:Connect(function(player)
 		runs[player] = nil
 		parts[player] = nil
-		mistaken[player] = nil
 		questions[player] = nil
+		rounds[player] = nil
+		lastLoad[player] = nil
+		chains[player] = nil
+		told[player] = nil
 	end)
 	while true do
 		task.wait(0.4)
