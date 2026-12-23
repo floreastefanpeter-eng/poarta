@@ -45,6 +45,10 @@ local LOOKS: { [string]: Types.Appearance } = {
 		pants = 1,
 		shoes = 1,
 		backpack = false,
+		top = "Tee",
+		print = "None",
+		bottom = "Pants",
+		face = "Tough",
 	},
 	Traveler = {
 		skin = 3,
@@ -57,6 +61,10 @@ local LOOKS: { [string]: Types.Appearance } = {
 		pants = 1,
 		shoes = 1,
 		backpack = true,
+		top = "Hoodie",
+		print = "Bolt",
+		bottom = "Joggers",
+		face = "Smirk",
 	},
 }
 local ROWS = 6

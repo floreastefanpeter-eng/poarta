@@ -131,49 +131,67 @@ World.PaintColors = {
 }
 
 World.SkinTones = {
-	Color3.fromRGB(241, 206, 178),
-	Color3.fromRGB(224, 178, 142),
-	Color3.fromRGB(198, 146, 106),
-	Color3.fromRGB(158, 108, 74),
-	Color3.fromRGB(114, 76, 54),
-	Color3.fromRGB(76, 52, 40),
+	Color3.fromRGB(255, 219, 186),
+	Color3.fromRGB(244, 194, 152),
+	Color3.fromRGB(214, 156, 110),
+	Color3.fromRGB(170, 114, 74),
+	Color3.fromRGB(126, 82, 56),
+	Color3.fromRGB(104, 68, 50),
 }
 
 World.HairColors = {
-	Color3.fromRGB(28, 24, 22),
-	Color3.fromRGB(74, 48, 32),
-	Color3.fromRGB(128, 84, 48),
-	Color3.fromRGB(206, 170, 108),
-	Color3.fromRGB(142, 58, 32),
-	Color3.fromRGB(168, 168, 166),
+	Color3.fromRGB(34, 32, 38),
+	Color3.fromRGB(92, 56, 34),
+	Color3.fromRGB(152, 94, 48),
+	Color3.fromRGB(246, 204, 104),
+	Color3.fromRGB(206, 84, 40),
+	Color3.fromRGB(206, 208, 214),
 }
 
-World.HairStyles = { "Bald", "Short", "Side", "Long", "Bun", "Curly" }
-World.MaleHair = { "Bald", "Short", "Side", "Curly", "Short" }
-World.FemaleHair = { "Long", "Bun", "Curly", "Side", "Short" }
+World.HairStyles = { "Bald", "Short", "Side", "Long", "Bun", "Curly", "Spiky", "Ponytail" }
+World.MaleHair = { "Bald", "Short", "Side", "Curly", "Spiky", "Spiky", "Short" }
+World.FemaleHair = { "Long", "Bun", "Curly", "Ponytail", "Ponytail", "Side" }
 World.Beards = { "None", "None", "None", "Full", "Moustache", "Goatee" }
-World.Hats = { "None", "None", "None", "Cap", "Beanie" }
+World.Hats = { "None", "None", "None", "Cap", "Beanie", "Bucket", "Headband", "Headphones" }
 
+-- Clothes: a cut, a clean strong color, one accent. See Outfits.luau.
+World.Tops = { "Hoodie", "Hoodie", "Tee", "Varsity", "Jersey", "Stripes", "Jacket", "Overalls" }
+World.Prints = { "None", "Heart", "Bolt", "Smiley", "Star", "Band" }
+World.Bottoms = { "Joggers", "Pants", "Shorts" }
+World.Faces = { "Smile", "Smile", "Smirk", "Flat", "Grin", "Tough", "Worried" }
+
+-- The texts "clue.jacket.<n>" name these colors: keep them in step.
 World.JacketColors = {
-	Color3.fromRGB(52, 60, 72),
-	Color3.fromRGB(96, 78, 58),
-	Color3.fromRGB(64, 76, 58),
-	Color3.fromRGB(112, 46, 42),
-	Color3.fromRGB(142, 132, 114),
-	Color3.fromRGB(40, 42, 46),
-	Color3.fromRGB(70, 92, 116),
-	Color3.fromRGB(122, 104, 48),
+	Color3.fromRGB(245, 128, 172), -- pink
+	Color3.fromRGB(240, 238, 230), -- white
+	Color3.fromRGB(52, 168, 98), -- green
+	Color3.fromRGB(222, 56, 56), -- red
+	Color3.fromRGB(250, 196, 48), -- yellow
+	Color3.fromRGB(42, 44, 54), -- black
+	Color3.fromRGB(44, 92, 226), -- blue
+	Color3.fromRGB(134, 88, 214), -- purple
 }
 World.PantsColors = {
-	Color3.fromRGB(44, 54, 76),
-	Color3.fromRGB(38, 38, 40),
-	Color3.fromRGB(92, 82, 66),
-	Color3.fromRGB(70, 72, 76),
-}
+	Color3.fromRGB(46, 48, 58),
+	Color3.fromRGB(238, 236, 228),
+	Color3.fromRGB(70, 106, 168), -- denim
+	Color3.fromRGB(206, 178, 132), -- sand
+	false, -- the color of the top: a matching set
+	false,
+} :: { any }
 World.ShoeColors = {
-	Color3.fromRGB(34, 28, 24),
-	Color3.fromRGB(78, 54, 36),
-	Color3.fromRGB(196, 194, 188),
+	Color3.fromRGB(244, 244, 240),
+	Color3.fromRGB(38, 40, 48),
+	Color3.fromRGB(222, 56, 56),
+	Color3.fromRGB(44, 92, 226),
+}
+-- For drawstrings, prints, cuffs and caps.
+World.AccentColors = {
+	Color3.fromRGB(255, 214, 64),
+	Color3.fromRGB(250, 250, 246),
+	Color3.fromRGB(255, 122, 66),
+	Color3.fromRGB(86, 214, 232),
+	Color3.fromRGB(38, 40, 48),
 }
 
 return World

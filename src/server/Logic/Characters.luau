@@ -7,6 +7,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Calendar = require(Shared.Util.Calendar)
 local Rng = require(Shared.Util.Rng)
 local Types = require(Shared.Types)
+local World = require(Shared.Config.World)
 local CaseGenerator = require(script.Parent.CaseGenerator)
 
 export type Stage = {
@@ -49,6 +50,11 @@ local function look(
 		pants = 2,
 		shoes = 1,
 		backpack = backpack,
+		-- regulars always wear the same: one cut per person
+		top = World.Tops[1 + (jacket * 5 + hairColor) % #World.Tops],
+		print = "None",
+		bottom = "Pants",
+		face = "Smile",
 	}
 end
 

@@ -115,11 +115,10 @@ function bust(b, canvas) {
   gl.setSize(canvas.width, canvas.height, false); const s = new THREE.Scene(); s.add(new THREE.AmbientLight(0xffffff, 1.7));
   const l = new THREE.DirectionalLight(0xfff4e6, 1.8); l.position.set(0.4, 0.7, -1); s.add(l);
   for (const p of b.parts) {
-    const g = p.s === "Block" ? new THREE.BoxGeometry(1, 1, 1) : p.s === "Ball" ? new THREE.SphereGeometry(0.5, 24, 16) : new THREE.CapsuleGeometry(0.36, 0.28, 8, 24).scale(1.36, 1, 1.36);
+    const g = p.s === "Block" ? new THREE.BoxGeometry(1, 1, 1) : p.s === "Ball" ? new THREE.SphereGeometry(0.5, 24, 16) : new THREE.CylinderGeometry(0.5, 0.5, 1, 32).rotateZ(Math.PI / 2);
     const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...p.c, THREE.SRGBColorSpace), roughness: 0.85 }));
     const [a, c, d, e, f, h, i, j, k] = p.r, [x, y, z] = p.z; m.matrixAutoUpdate = false;
     m.matrix.set(a * x, c * y, d * z, p.p[0], e * x, f * y, h * z, p.p[1], i * x, j * y, k * z, p.p[2], 0, 0, 0, 1); s.add(m);
-    if (p.s === "Head") for (const ex of [-0.2, 0.2]) { const eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 8), new THREE.MeshBasicMaterial({ color: 0x15151a })); eye.position.set(ex, 0.1, -0.57); s.add(eye); }
   }
   const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.022, 8, 20, Math.PI), new THREE.MeshBasicMaterial({ color: 0x15151a })); mouth.position.set(0, -0.2, -0.57); mouth.rotation.z = Math.PI; s.add(mouth);
   const cam = new THREE.PerspectiveCamera(b.fov, canvas.width / canvas.height, 0.1, 50); cam.position.set(...b.from); cam.lookAt(b.from[0] + b.look[0], b.from[1] + b.look[1], b.from[2] + b.look[2]);

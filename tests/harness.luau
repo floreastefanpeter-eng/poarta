@@ -826,6 +826,17 @@ local LIMBS = {
 	RightFoot = { 0.5, -2.8, 1, 0.3, 1 },
 }
 
+-- joint → { upper part, lower part, x, y }
+local JOINTS = {
+	RootRigAttachment = { "HumanoidRootPart", "LowerTorso", 0, -1 },
+	WaistRigAttachment = { "LowerTorso", "UpperTorso", 0, -0.6 },
+	NeckRigAttachment = { "UpperTorso", "Head", 0, 1 },
+	LeftShoulderRigAttachment = { "UpperTorso", "LeftUpperArm", -1, 0.8 },
+	RightShoulderRigAttachment = { "UpperTorso", "RightUpperArm", 1, 0.8 },
+	LeftHipRigAttachment = { "LowerTorso", "LeftUpperLeg", -0.5, -1 },
+	RightHipRigAttachment = { "LowerTorso", "RightUpperLeg", 0.5, -1 },
+}
+
 local function dummy(name)
 	local model = Harness.new("Model")
 	model.Name = name
@@ -841,6 +852,15 @@ local function dummy(name)
 		part.Size = Vector3.new(box[3], box[4], box[5])
 		part.CFrame = CFrame.new(box[1], 3 + box[2], 0)
 		part.Parent = model
+	end
+	for joint, spec in JOINTS do
+		for side = 1, 2 do
+			local attachment = Harness.new("Attachment")
+			attachment.Name = joint
+			local center = if spec[side] == "HumanoidRootPart" then { 0, 0 } else LIMBS[spec[side]]
+			attachment.CFrame = CFrame.new(spec[3] - center[1], spec[4] - center[2], 0)
+			attachment.Parent = model:FindFirstChild(spec[side])
+		end
 	end
 	local humanoid = Harness.new("Humanoid")
 	humanoid.Health = 100

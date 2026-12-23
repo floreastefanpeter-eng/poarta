@@ -17,6 +17,10 @@ export type Appearance = {
 	pants: number,
 	shoes: number,
 	backpack: boolean,
+	top: string, -- the cut, see World.Tops
+	print: string,
+	bottom: string,
+	face: string, -- a mood, never a feature: photos do not show it
 }
 
 export type FieldValue = string | number

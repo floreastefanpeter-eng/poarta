@@ -28,8 +28,10 @@ local function getTemplate(): Model
 	if existing then
 		return existing
 	end
-	local model =
-		Players:CreateHumanoidModelFromDescriptionAsync(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+	local model = Players:CreateHumanoidModelFromDescriptionAsync(
+		Appearance.plain(Instance.new("HumanoidDescription")),
+		Enum.HumanoidRigType.R15
+	)
 	local animate = model:FindFirstChild("Animate")
 	if animate then
 		animate:Destroy()

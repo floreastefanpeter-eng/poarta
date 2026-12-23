@@ -18,6 +18,8 @@
 
 **The body search** needs a reason: a tip that fits, a mark on something, a nervous reading, a hit in the registry or the order of the day. Without one, finding nothing costs a fine and some trust. A searched player goes through the pockets one by one and has to stop the marker in the green (Space, tap or A) to hide each item. More items leave less time for each. The guard sees the same few seconds as with an NPC, and "nothing found" when everything was hidden; letting that person in is not held against the guard. The server checks every press; a slow connection may explain 0.6 seconds, not more.
 
+**People.** Classic block proportions, one block per limb, clean strong colors, and the small things that make clothes read as clothes. `Outfits.luau` turns a look into pieces: seven cuts (hoodie, t-shirt, college jacket, jersey, stripes, open jacket, dungarees), prints, trousers, joggers or shorts, sneakers, hair, hats and faces made of parts, so nothing has to be uploaded. `Appearance.luau` hangs the pieces on an invisible R15 rig, which keeps the hitboxes and animations; passport photos use the same pieces. The mood of a face, the hat and the glasses may differ from the photo, everything else on the head may not. Guards keep their own Roblox head and get a uniform. To look at a line-up without Studio: `lune run tools/preview/cast cast.rbxm`, then `tools/preview/shot.py`.
+
 **Interface.** One rule: what you *read* is on paper, what you *press* is dark or colored, and nothing else gets a box.
 - At a post there are three things: the person, a row of questions and checks, and the papers with three stamps. A question you press *becomes* its answer, so there is no separate log.
 - Tools you do not own are not shown. City meters appear only when they change or are low.
@@ -33,6 +35,7 @@
 **Returning people.** Six characters come back; what you decided last time changes what they bring. See `src/server/Logic/Characters.luau`.
 
 **Adding things**
+- New clothes: a branch in `Outfits.luau`, its name in `Config/World.luau` (`Tops`, `Hats` …) and a text `clue.*`.
 - New goods: an entry in `Config/Smuggling.luau`, its consequences in `Config/World.luau` (`Contraband`), and the texts `good.*` and `contraband.*`.
 - A new order: `Rules.luau` (when it appears), `Evaluator.luau` (what breaks it), `Locale/En.luau` (its text).
 - A new document: `Config/Documents.luau`, `CaseGenerator.luau`, texts.

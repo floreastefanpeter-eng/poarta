@@ -41,6 +41,10 @@ function Looks.appearance(rng: Rng, name: string?): Types.Appearance
 		pants = rng:int(1, #World.PantsColors),
 		shoes = rng:int(1, #World.ShoeColors),
 		backpack = rng:chance(0.4),
+		top = rng:pick(World.Tops),
+		print = rng:pick(World.Prints),
+		bottom = rng:pick(World.Bottoms),
+		face = rng:pick(World.Faces),
 	}
 end
 
@@ -49,6 +53,7 @@ function Looks.photoOf(appearance: Types.Appearance): Types.Appearance
 	local photo = table.clone(appearance)
 	photo.hat = "None"
 	photo.backpack = false
+	photo.face = "Flat" -- nobody smiles in a passport
 	return photo
 end
 

@@ -11,7 +11,7 @@ local Types = require(Shared.Types)
 local Tips = {}
 
 local function traits(look: Types.Appearance): { string }
-	local list = {}
+	local list = { "top." .. look.top }
 	if look.hat ~= "None" then
 		table.insert(list, "hat." .. look.hat)
 	else
@@ -29,7 +29,7 @@ local function traits(look: Types.Appearance): { string }
 	return list
 end
 
--- The jacket and one more thing.
+-- The color of the top and one more thing.
 function Tips.describe(rng: Rng.Rng, look: Types.Appearance): { string }
 	return { "jacket." .. look.jacket, rng:pick(traits(look)) }
 end

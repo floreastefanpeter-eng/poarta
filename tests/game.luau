@@ -424,6 +424,54 @@ test("shooting an innocent NPC costs money and does no harm", function()
 	clean()
 end)
 
+test("clothes fit the rig, also when it is dressed in the middle of a step", function()
+	local Npcs, Looks = system("Npcs"), logic("Looks")
+	local Appearance = shared("Appearance")
+	local rng = shared("Util/Rng").new(77)
+	local look = Looks.appearance(rng)
+	local model = Npcs.spawn(look, roblox.CFrame.new(0, 0, 200), "Model")
+	local arm = model.LeftUpperArm
+	equal(arm.Transparency, 1, "the rig is hidden")
+
+	-- every piece of the arm, seen from the arm
+	local function sleeves()
+		local list = {}
+		for _, item in model:GetChildren() do
+			local weld = item.Name == "LookPiece" and item:FindFirstChildOfClass("WeldConstraint")
+			if weld and weld.Part0 == arm then
+				table.insert(list, arm.CFrame:ToObjectSpace(item.CFrame))
+			end
+		end
+		return list
+	end
+	local still = sleeves()
+	truthy(#still >= 2, "arm and sleeve")
+	arm.CFrame = arm.CFrame * roblox.CFrame.Angles(1.1, 0, 0.2) + Vector3.new(0, 0.3, -0.4)
+	Appearance.dress(model, look)
+	local moving = sleeves()
+	equal(#moving, #still, "dressed again, not twice")
+	for index, offset in still do
+		truthy((offset.Position - moving[index].Position).Magnitude < 0.001, "same place on the arm")
+	end
+
+	-- light enough for a crowd, and only the big pieces throw shadows
+	local most, shadows = 0, 0
+	for _ = 1, 200 do
+		local pieces = Appearance.figure(Looks.appearance(rng)):GetChildren()
+		most = math.max(most, #pieces)
+		local count = 0
+		for _, piece in pieces do
+			count += if piece.CastShadow then 1 else 0
+		end
+		shadows = math.max(shadows, count)
+	end
+	print(`        at most {most} pieces a person, {shadows} with shadows`)
+	truthy(most <= 100, "pieces: " .. most)
+	truthy(shadows <= 40, "shadows: " .. shadows)
+	Npcs.remove(model)
+	clean()
+end)
+
 test("every event runs and cleans up after itself", function()
 	for _, id in { "runner", "storm", "blackout", "inspection", "raid" } do
 		if State.endsAt - H.game:GetService("Workspace"):GetServerTimeNow() < 120 then

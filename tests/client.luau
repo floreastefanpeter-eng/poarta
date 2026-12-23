@@ -120,7 +120,7 @@ local function bust(viewport)
 			local x, y, z, a, b, c, d, e, f, g, h, i = part.CFrame:GetComponents()
 			local mesh = part:FindFirstChildOfClass("SpecialMesh")
 			table.insert(parts, {
-				s = if mesh then (if part.Name == "Head" then "Head" else "Ball") else "Block",
+				s = if mesh then "Ball" elseif part.Shape.Name == "Cylinder" then "Cylinder" else "Block",
 				p = { x, y, z },
 				r = { a, b, c, d, e, f, g, h, i },
 				z = { part.Size.X, part.Size.Y, part.Size.Z },
@@ -431,7 +431,7 @@ test("a tip lies on the desk and rings", function()
 	H.advance(5)
 	local tip = gui("Inspect"):FindFirstChild("Tip", true)
 	truthy(tip, "the note")
-	truthy(string.find(tip:GetChildren()[3].Text, "jacket") or string.find(tip:GetChildren()[2].Text, "jacket"))
+	truthy(string.find(tip:GetChildren()[3].Text, " top") or string.find(tip:GetChildren()[2].Text, " top"))
 	shot("26-tip")
 	clean()
 end)
