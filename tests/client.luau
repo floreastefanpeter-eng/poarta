@@ -1,0 +1,530 @@
+--!nocheck
+-- The real client connected to the real server: every screen is opened and
+-- every button that matters is pressed. With a folder as the first argument
+-- the screens are also written as JSON for tools/preview/ui.py.
+
+local H = require("./harness")
+local Check = require("./check")
+local process = require("@lune/process")
+local fs = require("@lune/fs")
+local serde = require("@lune/serde")
+local roblox = require("@lune/roblox")
+local test, equal, truthy = Check.test, Check.equal, Check.truthy
+
+math.randomseed(4)
+local out, language = process.args[1], process.args[2] or "en"
+local width, height = tonumber(process.args[3] or "1280"), tonumber(process.args[4] or "720")
+H.viewport = roblox.Vector2.new(width, height)
+H.load("build/Poarta.rbxl")
+local server = H.startServer()
+local function system(name)
+	return server.require(H.get("ServerScriptService/Server/Systems/" .. name))
+end
+local State, PlayerData, Duty = system("State"), system("PlayerData"), system("Duty")
+local Evaluator = server.require(H.get("ServerScriptService/Server/Logic/Evaluator"))
+
+print("client")
+
+local player
+local function clean(what)
+	if #H.errors > 0 then
+		local list = H.errors
+		H.errors = {}
+		error((what or "errors") .. ":\n" .. table.concat(list, "\n"), 2)
+	end
+end
+
+local function gui(name)
+	return player:FindFirstChildOfClass("PlayerGui"):FindFirstChild(name)
+end
+
+-- ── Export for the picture tool ─────────────────────────────────────────────
+
+local KEEP = {
+	"Visible",
+	"Enabled",
+	"BackgroundTransparency",
+	"BackgroundColor3",
+	"Position",
+	"Size",
+	"AnchorPoint",
+	"Rotation",
+	"LayoutOrder",
+	"ZIndex",
+	"Text",
+	"TextSize",
+	"TextColor3",
+	"TextTransparency",
+	"TextXAlignment",
+	"TextYAlignment",
+	"TextWrapped",
+	"TextScaled",
+	"TextTruncate",
+	"FontFace",
+	"CornerRadius",
+	"Color",
+	"Thickness",
+	"Transparency",
+	"PaddingLeft",
+	"PaddingRight",
+	"PaddingTop",
+	"PaddingBottom",
+	"Padding",
+	"FillDirection",
+	"HorizontalAlignment",
+	"VerticalAlignment",
+	"SortOrder",
+	"CellSize",
+	"CellPadding",
+	"Scale",
+	"MaxSize",
+	"AutomaticSize",
+	"ClipsDescendants",
+	"GroupTransparency",
+	"DisplayOrder",
+	"TextStrokeTransparency",
+	"CanvasPosition",
+}
+
+local function plain(value)
+	local kind = typeof(value)
+	if kind == "Color3" then
+		return { value.R * 255, value.G * 255, value.B * 255 }
+	elseif kind == "UDim2" then
+		return { value.X.Scale, value.X.Offset, value.Y.Scale, value.Y.Offset }
+	elseif kind == "UDim" then
+		return { value.Scale, value.Offset }
+	elseif kind == "Vector2" then
+		return { value.X, value.Y }
+	elseif kind == "EnumItem" then
+		return value.Name
+	elseif kind == "Font" then
+		return value.Family .. (if value.Weight.Name == "Bold" then "|bold" else "")
+	elseif kind == "ColorSequence" then
+		return nil
+	elseif kind == "string" or kind == "number" or kind == "boolean" then
+		return value
+	end
+	return nil
+end
+
+local function bust(viewport)
+	local parts = {}
+	for _, part in viewport:GetDescendants() do
+		if part:IsA("BasePart") then
+			local x, y, z, a, b, c, d, e, f, g, h, i = part.CFrame:GetComponents()
+			local mesh = part:FindFirstChildOfClass("SpecialMesh")
+			table.insert(parts, {
+				s = if mesh then (if part.Name == "Head" then "Head" else "Ball") else "Block",
+				p = { x, y, z },
+				r = { a, b, c, d, e, f, g, h, i },
+				z = { part.Size.X, part.Size.Y, part.Size.Z },
+				c = { part.Color.R, part.Color.G, part.Color.B },
+			})
+		end
+	end
+	local camera = viewport:FindFirstChildOfClass("Camera")
+	local at, look = camera.CFrame.Position, camera.CFrame.LookVector
+	return { parts = parts, from = { at.X, at.Y, at.Z }, look = { look.X, look.Y, look.Z }, fov = camera.FieldOfView }
+end
+
+local function dump(item)
+	local node = { class = item.ClassName, name = item.Name, children = {} }
+	for _, key in KEEP do
+		local ok, value = pcall(function()
+			return item[key]
+		end)
+		if ok and value ~= nil and not H.isInstance(value) then
+			node[key] = plain(value)
+		end
+	end
+	if item.ClassName == "ViewportFrame" then
+		node.bust = bust(item)
+		return node
+	end
+	for _, child in item:GetChildren() do
+		table.insert(node.children, dump(child))
+	end
+	return node
+end
+
+local function shot(name)
+	if not out then
+		return
+	end
+	local screens = {}
+	for _, item in player:FindFirstChildOfClass("PlayerGui"):GetChildren() do
+		if item:IsA("ScreenGui") and item.Enabled then
+			table.insert(screens, dump(item))
+		end
+	end
+	fs.writeFile(`{out}/{name}.json`, serde.encode("json", { width = width, height = height, screens = screens }))
+end
+
+-- ── Helpers ─────────────────────────────────────────────────────────────────
+
+local function visible(item)
+	local current = item
+	while current and not current:IsA("ScreenGui") do
+		if current:IsA("GuiObject") and not current.Visible then
+			return false
+		end
+		current = current.Parent
+	end
+	return current ~= nil and current.Enabled
+end
+
+local function press(button)
+	truthy(button, "button exists")
+	truthy(visible(button), "button is visible")
+	truthy(not button:GetAttribute("Disabled"), "button is enabled")
+	H.signal(button, "Activated"):Fire()
+	H.advance(0.3)
+end
+
+local function withText(root, text)
+	for _, item in root:GetDescendants() do
+		if (item:IsA("TextButton") or item:IsA("TextLabel")) and item.Text == text then
+			return if item:IsA("TextButton") then item else item.Parent
+		end
+	end
+	return nil
+end
+
+local function waitPhase(phase)
+	for _ = 1, 4000 do
+		if State.phase == phase then
+			H.advance(1)
+			return
+		end
+		H.advance(0.25)
+	end
+	error("phase " .. phase .. " never came")
+end
+
+local Locale
+local function t(key)
+	return Locale.t(key)
+end
+
+-- ── Tests ───────────────────────────────────────────────────────────────────
+
+test("the client starts without errors and announces itself", function()
+	player = H.join("Stefan", 77)
+	H.internals(player).props.LocaleId = if language == "ro" then "ro-ro" else "en-us"
+	local client = H.startClient(player)
+	H.advance(3)
+	clean()
+	Locale = client.require(H.get("ReplicatedStorage/Shared/Locale"))
+	equal(Locale.get(), language)
+	equal(player:GetAttribute("Role"), "Guard")
+	truthy(gui("Hud"), "HUD")
+end)
+
+test("choosing a side between shifts", function()
+	waitPhase("Intermission")
+	truthy(gui("Roles").Enabled)
+	press(withText(gui("Roles"), t("ui.guard")))
+	equal(player:GetAttribute("Wish"), "Guard")
+	shot("01-roles")
+	clean()
+end)
+
+test("the shop: buy the lamp, refuse what is too expensive", function()
+	press(withText(gui("Hud"), t("ui.shop")))
+	truthy(gui("Shop").Enabled)
+	local lamp = withText(gui("Shop"), "150 ¤")
+	truthy(lamp:GetAttribute("Disabled"), "too poor")
+	PlayerData.update(player, function(profile)
+		profile.cash = 1240
+		profile.xp = 760
+	end)
+	H.advance(0.5)
+	press(withText(gui("Shop"), "150 ¤"))
+	truthy(PlayerData.owns(player, "UVLamp"))
+	press(withText(gui("Shop"), "300 ¤"))
+	press(withText(gui("Shop"), "450 ¤"))
+	shot("02-shop")
+	press(gui("Shop"):FindFirstChild("Close", true))
+	equal(gui("Shop").Enabled, false)
+	clean()
+end)
+
+test("the briefing opens the orders", function()
+	waitPhase("Briefing")
+	truthy(gui("Orders").Enabled)
+	clean()
+end)
+
+test("opening a booth from the HUD", function()
+	waitPhase("Shift")
+	equal(gui("Orders").Enabled, false)
+	shot("03-guard-hud")
+	press(withText(gui("Hud"), t("ui.BoothA")))
+	H.advance(0.5)
+	equal(player:GetAttribute("Station"), "BoothA")
+	truthy(gui("Inspect").Enabled)
+	clean()
+end)
+
+local function currentCase()
+	return system("Inspection").current(player)
+end
+
+local function waitCase()
+	for _ = 1, 200 do
+		local open = currentCase()
+		if open and not open.session.decided then
+			H.advance(0.4)
+			return open
+		end
+		H.advance(0.25)
+	end
+	error("no traveler came")
+end
+
+test("a full inspection with the real buttons", function()
+	local open = waitCase()
+	local inspect = gui("Inspect")
+	truthy(inspect:FindFirstChild("Note", true), "first-time hints")
+	shot("04-inspection")
+	press(withText(inspect, t("ask.purpose")))
+	H.advance(4)
+	press(withText(inspect, t("ask.stay")))
+	H.advance(4)
+	press(withText(inspect, t("ui.uv")))
+	-- the lamp lies over the first document now
+	local desk = inspect:FindFirstChild("Desk", true)
+	local card = desk:FindFirstChild("Passport", true)
+	local cover
+	for _, item in card:GetChildren() do
+		if item:IsA("TextButton") and item.ZIndex == 5 then
+			cover = item
+		end
+	end
+	press(cover)
+	H.advance(1.5)
+	truthy(open.session.uv.Passport, "seal checked")
+	press(withText(inspect, t("ui.stress")))
+	H.advance(2)
+	press(withText(inspect, t("ui.search")))
+	H.advance(4.5)
+	truthy(open.session.searched)
+	truthy(withText(inspect, t("ui.search")):GetAttribute("Disabled"), "searched once")
+	shot("05-inspection-done")
+	for _ = 1, 5 do
+		press(withText(inspect, t("tutorial.next")))
+	end
+	H.advance(0.5)
+	equal(inspect:FindFirstChild("Note", true), nil)
+	equal(PlayerData.get(player).tutorialDone, true)
+	press(inspect:FindFirstChild("Approve", true))
+	H.advance(0.5)
+	truthy(open.session.decided)
+	clean()
+end)
+
+test("marking a field shows the mark", function()
+	local open = waitCase()
+	local row = gui("Inspect"):FindFirstChild("Passport", true)
+	for _, item in row:GetChildren() do
+		if item:IsA("TextButton") then
+			press(item)
+			break
+		end
+	end
+	H.advance(0.3)
+	local count = 0
+	for _ in open.session.flags do
+		count += 1
+	end
+	equal(count, 1)
+	press(gui("Inspect"):FindFirstChild("Deny", true))
+	H.advance(1)
+	clean()
+end)
+
+test("orders can be read during an inspection", function()
+	waitCase()
+	press(withText(gui("Hud"), t("ui.rules")))
+	truthy(gui("Orders").Enabled)
+	shot("06-orders")
+	press(gui("Orders"):FindFirstChild("Close", true))
+	clean()
+end)
+
+test("vehicles show scale, plate and model", function()
+	press(withText(gui("Inspect"), t("ui.leave")))
+	H.advance(0.5)
+	press(withText(gui("Hud"), t("ui.VehicleA")))
+	local Generator = server.require(H.get("ServerScriptService/Server/Logic/CaseGenerator"))
+	truthy(Generator)
+	waitCase()
+	local found = false
+	for _ = 1, 8 do
+		local open = waitCase()
+		if #open.session.case.documents >= 3 then
+			found = true
+			break
+		end
+		press(gui("Inspect"):FindFirstChild("Approve", true))
+		H.advance(1)
+	end
+	truthy(found, "a cargo vehicle")
+	shot("07-vehicle")
+	clean()
+end)
+
+test("notices and the city react", function()
+	Duty.incident("explosion", "Kess Varro")
+	Duty.notice(player, "notice.caught", "good", { cash = { format = "cash", value = 50 } })
+	H.advance(0.5)
+	shot("08-alarm")
+	clean()
+end)
+
+test("the newspaper after the shift", function()
+	waitPhase("Report")
+	H.advance(1.2)
+	truthy(gui("Report").Enabled)
+	shot("09-report")
+	press(withText(gui("Report"), t("ui.close")))
+	equal(gui("Report").Enabled, false)
+	clean()
+end)
+
+test("switching the language redraws everything", function()
+	waitPhase("Intermission")
+	local other = if language == "ro" then "EN" else "RO"
+	press(withText(gui("Hud"), other))
+	H.advance(0.5)
+	equal(Locale.get(), string.lower(other))
+	press(withText(gui("Hud"), string.upper(language)))
+	H.advance(0.5)
+	equal(Locale.get(), language)
+	clean()
+end)
+
+test("daily challenge from start to result", function()
+	press(withText(gui("Hud"), t("ui.daily")))
+	H.advance(0.5)
+	truthy(gui("Daily").Enabled)
+	shot("10-daily")
+	-- keep the briefing from interrupting: another guard takes the shift
+	press(withText(gui("Daily"), t("daily.start")))
+	H.advance(0.5)
+	truthy(currentCase(), "first traveler")
+	truthy(gui("Inspect").Enabled)
+	shot("11-daily-playing")
+	press(gui("Inspect"):FindFirstChild("Approve", true))
+	H.advance(0.4)
+	shot("12-daily-verdict")
+	H.advance(3)
+	press(withText(gui("DailyBar"), t("daily.quit")))
+	H.advance(0.5)
+	equal(currentCase(), nil)
+	clean()
+end)
+
+test("the traveler's side: mission, papers, question, goal", function()
+	local guard = H.join("Guard", 78)
+	H.fire(guard, "Ready")
+	H.advance(1)
+	H.fire(guard, "SetRole", "Guard")
+	H.fire(player, "SetRole", "Traveler")
+	waitPhase("Shift")
+	equal(player:GetAttribute("Role"), "Traveler")
+	truthy(gui("Traveler").Enabled)
+	H.fire(guard, "Operate", "BoothA")
+	H.advance(1)
+	shot("13-traveler")
+	press(withText(gui("Hud"), t("ui.BoothA")))
+	for _ = 1, 120 do
+		local state = H.last(player, "Traveler")
+		if state.status == "Called" then
+			break
+		end
+		local open = system("Inspection").current(guard)
+		if open and not open.session.decided then
+			H.fire(guard, "Decide", "Deny")
+		end
+		H.advance(1.1)
+	end
+	equal(H.last(player, "Traveler").status, "Called")
+	shot("14-called")
+	H.teleport(player, system("MapRefs").stations()[1].window.Position)
+	H.advance(1)
+	H.fire(guard, "Ask", "stay")
+	H.advance(0.6)
+	local question = gui("Question")
+	local truth = system("Inspection").current(guard).session.case.answers.stay
+	shot("15-question")
+	press(withText(question, Locale.value("days", truth)))
+	H.advance(0.5)
+	H.fire(guard, "Decide", "Approve")
+	H.advance(1)
+	equal(H.last(player, "Traveler").status, "Approved")
+	truthy(gui("Goal").Enabled, "the way is shown")
+	shot("16-approved")
+	-- the gate opens for a stamped traveler only
+	local gate = H.game:GetService("CollectionService"):GetTagged("Gate")[1]
+	equal(gate.CanCollide, false)
+	clean()
+end)
+
+test("weapons: draw, fire, run dry, reload", function()
+	waitPhase("Intermission")
+	H.fire(player, "SetRole", "Guard")
+	waitPhase("Shift")
+	if player:GetAttribute("Role") ~= "Guard" then
+		return
+	end
+	system("Combat").give(player, { "Pistol" })
+	local tool = player:FindFirstChildOfClass("Backpack").Pistol
+	tool.Parent = player.Character
+	H.advance(0.2)
+	truthy(gui("Weapon").Enabled)
+	for _ = 1, 13 do
+		H.signal(tool, "Activated"):Fire()
+		H.signal(tool, "Deactivated"):Fire()
+		H.advance(0.3)
+	end
+	H.advance(3)
+	local label
+	for _, item in gui("Weapon"):GetDescendants() do
+		if item:IsA("TextLabel") and string.find(item.Text, "/") then
+			label = item.Text
+		end
+	end
+	equal(label, "12 / 12", "reloaded")
+	clean()
+end)
+
+test("night, storm and blackout change the world", function()
+	local Lighting = H.game:GetService("Lighting")
+	local lens = H.game:GetService("CollectionService"):GetTagged("NightLight")[1]
+	Lighting.ClockTime = 12
+	H.advance(0.5)
+	local function lit()
+		for _, child in lens:GetChildren() do
+			if child:IsA("Light") then
+				return child.Enabled
+			end
+		end
+	end
+	equal(lit(), false, "off at noon")
+	Lighting.ClockTime = 22
+	H.advance(0.5)
+	equal(lit(), true, "on at night")
+	H.game:GetService("Workspace"):SetAttribute("Blackout", true)
+	H.advance(0.5)
+	equal(lit(), false, "power cut")
+	H.game:GetService("Workspace"):SetAttribute("Blackout", nil)
+	H.game:GetService("Workspace"):SetAttribute("Weather", "Storm")
+	H.advance(25)
+	H.game:GetService("Workspace"):SetAttribute("Weather", nil)
+	H.advance(1)
+	clean()
+end)
+
+Check.finish("client")

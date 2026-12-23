@@ -1,0 +1,355 @@
+--!strict
+-- The look of the interface: colors, type, and the few building blocks every
+-- screen is made of.
+
+local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+
+local Kit = {}
+
+Kit.Color = {
+	ink = Color3.fromRGB(13, 18, 24), -- behind everything
+	panel = Color3.fromRGB(23, 30, 39),
+	raised = Color3.fromRGB(36, 46, 58),
+	line = Color3.fromRGB(58, 72, 88),
+	text = Color3.fromRGB(233, 237, 240),
+	muted = Color3.fromRGB(156, 170, 183),
+	amber = Color3.fromRGB(226, 160, 46), -- the color of the barrier
+	good = Color3.fromRGB(58, 142, 92),
+	goodText = Color3.fromRGB(116, 208, 152),
+	bad = Color3.fromRGB(178, 54, 48),
+	badText = Color3.fromRGB(242, 130, 120),
+	warnText = Color3.fromRGB(244, 196, 104),
+	paper = Color3.fromRGB(236, 230, 214),
+	paperInk = Color3.fromRGB(40, 38, 34),
+}
+
+Kit.Font = {
+	title = Font.fromEnum(Enum.Font.Oswald),
+	body = Font.fromEnum(Enum.Font.BuilderSans),
+	bold = Font.fromEnum(Enum.Font.BuilderSansBold),
+	typed = Font.fromEnum(Enum.Font.SpecialElite),
+	mono = Font.fromEnum(Enum.Font.RobotoMono),
+	serif = Font.fromEnum(Enum.Font.Merriweather),
+}
+
+type Props = { [string]: any }
+
+-- new("Frame", { … }, { children }). Defaults remove Roblox's borders.
+function Kit.new(class: string, props: Props, children: { Instance }?): any
+	local object: any = Instance.new(class :: any)
+	if object:IsA("GuiObject") then
+		object.BorderSizePixel = 0
+		if object:IsA("TextLabel") or object:IsA("TextButton") then
+			object.FontFace = Kit.Font.body
+			object.TextColor3 = Kit.Color.text
+			object.TextSize = 18
+			object.Text = ""
+		end
+		if object:IsA("TextLabel") or object:IsA("ImageLabel") then
+			object.BackgroundTransparency = 1
+		end
+		if object:IsA("GuiButton") then
+			object.AutoButtonColor = false
+		end
+	end
+	for key, value in props do
+		if key ~= "Parent" then
+			object[key] = value
+		end
+	end
+	if children then
+		for _, child in children do
+			child.Parent = object
+		end
+	end
+	if props.Parent then
+		object.Parent = props.Parent
+	end
+	return object
+end
+local new = Kit.new
+
+function Kit.corner(radius: number): UICorner
+	return new("UICorner", { CornerRadius = UDim.new(0, radius) })
+end
+
+function Kit.stroke(color: Color3, thickness: number?, transparency: number?): UIStroke
+	return new("UIStroke", {
+		Color = color,
+		Thickness = thickness or 1,
+		Transparency = transparency or 0,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	})
+end
+
+function Kit.pad(x: number, y: number?): UIPadding
+	local vertical = UDim.new(0, y or x)
+	local horizontal = UDim.new(0, x)
+	return new("UIPadding", {
+		PaddingLeft = horizontal,
+		PaddingRight = horizontal,
+		PaddingTop = vertical,
+		PaddingBottom = vertical,
+	})
+end
+
+function Kit.list(gap: number, horizontal: boolean?, alignX: string?, alignY: string?): UIListLayout
+	return new("UIListLayout", {
+		Padding = UDim.new(0, gap),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		FillDirection = if horizontal then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical,
+		HorizontalAlignment = (Enum.HorizontalAlignment :: any)[alignX or "Left"],
+		VerticalAlignment = (Enum.VerticalAlignment :: any)[alignY or "Top"],
+	})
+end
+
+function Kit.label(text: string, size: number, props: Props?): TextLabel
+	local merged: Props = {
+		Text = text,
+		TextSize = size,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Size = UDim2.new(1, 0, 0, math.ceil(size * 1.3)),
+	}
+	for key, value in props or {} :: Props do
+		merged[key] = value
+	end
+	return new("TextLabel", merged)
+end
+
+-- Text that wraps and makes its own height.
+function Kit.paragraph(text: string, size: number, props: Props?): TextLabel
+	local merged: Props = {
+		TextWrapped = true,
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Size = UDim2.new(1, 0, 0, 0),
+		TextYAlignment = Enum.TextYAlignment.Top,
+	}
+	for key, value in props or {} :: Props do
+		merged[key] = value
+	end
+	return Kit.label(text, size, merged)
+end
+
+function Kit.tween(object: Instance, time: number, goal: Props, style: Enum.EasingStyle?): Tween
+	local info = TweenInfo.new(time, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local tween = TweenService:Create(object, info, goal)
+	tween:Play()
+	return tween
+end
+
+export type ButtonStyle = { color: Color3?, textColor: Color3?, size: number?, font: Font?, radius: number? }
+
+-- Every button: hover on a mouse, press on touch, focus for a gamepad.
+function Kit.button(text: string, props: Props, style: ButtonStyle?, onClick: (() -> ())?): TextButton
+	local look: ButtonStyle = style or {}
+	local base = look.color or Kit.Color.raised
+	local merged: Props = {
+		Text = text,
+		TextSize = look.size or 18,
+		TextColor3 = look.textColor or Kit.Color.text,
+		FontFace = look.font or Kit.Font.bold,
+		BackgroundColor3 = base,
+		Selectable = true,
+	}
+	for key, value in props do
+		merged[key] = value
+	end
+	local button: TextButton = new("TextButton", merged, { Kit.corner(look.radius or 6) })
+	local scale = new("UIScale", { Scale = 1, Parent = button })
+	local function shade(amount: number)
+		if button:GetAttribute("Disabled") then
+			return
+		end
+		local current = button:GetAttribute("Base") or base
+		Kit.tween(button, 0.12, { BackgroundColor3 = (current :: Color3):Lerp(Color3.new(1, 1, 1), amount) })
+	end
+	button.MouseEnter:Connect(function()
+		shade(0.12)
+	end)
+	button.MouseLeave:Connect(function()
+		shade(0)
+		Kit.tween(scale, 0.12, { Scale = 1 })
+	end)
+	button.MouseButton1Down:Connect(function()
+		Kit.tween(scale, 0.06, { Scale = 0.96 })
+	end)
+	button.MouseButton1Up:Connect(function()
+		Kit.tween(scale, 0.12, { Scale = 1 })
+	end)
+	if onClick then
+		button.Activated:Connect(function()
+			if not button:GetAttribute("Disabled") then
+				if Kit.onClickSound then
+					Kit.onClickSound()
+				end
+				onClick()
+			end
+		end)
+	end
+	return button
+end
+Kit.onClickSound = nil :: (() -> ())?
+
+function Kit.setButton(button: TextButton, enabled: boolean, color: Color3?)
+	button:SetAttribute("Disabled", not enabled)
+	if color then
+		button:SetAttribute("Base", color)
+		button.BackgroundColor3 = color
+	end
+	button.TextTransparency = if enabled then 0 else 0.55
+	button.BackgroundTransparency = if enabled then 0 else 0.5
+end
+
+function Kit.clear(parent: Instance)
+	for _, child in parent:GetChildren() do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+end
+
+-- ── Screens ─────────────────────────────────────────────────────────────────
+
+local player = Players.LocalPlayer
+local scales: { UIScale } = {}
+local BASE_HEIGHT = 640
+
+local function currentScale(): number
+	local camera = workspace.CurrentCamera
+	local size = if camera then camera.ViewportSize else Vector2.new(1280, 720)
+	return math.clamp(math.min(size.Y / BASE_HEIGHT, size.X / 1140), 0.56, 1.6)
+end
+Kit.scale = currentScale
+
+-- Real pixels taken by the Roblox menu and chat buttons in the top left corner.
+local TOP_LEFT = 156
+function Kit.topLeft(): number
+	return TOP_LEFT / currentScale()
+end
+
+-- A ScreenGui whose content is laid out for a 640 px high screen. Returns the
+-- root frame: it always fills the screen, whatever the scale.
+function Kit.screen(name: string, order: number): (ScreenGui, Frame)
+	local gui: ScreenGui = new("ScreenGui", {
+		Name = name,
+		ResetOnSpawn = false,
+		DisplayOrder = order,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		-- the notch is avoided; Roblox's own buttons are handled by TOP_LEFT
+		ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
+	})
+	local scale: UIScale = new("UIScale", { Scale = currentScale() })
+	local root: Frame = new("Frame", {
+		Name = "Root",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1 / scale.Scale, 1 / scale.Scale),
+		Parent = gui,
+	}, { scale })
+	table.insert(scales, scale)
+	gui.Parent = player:WaitForChild("PlayerGui")
+	return gui, root
+end
+
+local listeners: { () -> () } = {}
+
+-- Runs now and whenever the window changes size.
+function Kit.onRescale(run: () -> ())
+	table.insert(listeners, run)
+	run()
+end
+
+local function rescale()
+	local value = currentScale()
+	for _, scale in scales do
+		scale.Scale = value
+		local root = scale.Parent
+		if root and root:IsA("Frame") then
+			root.Size = UDim2.fromScale(1 / value, 1 / value)
+		end
+	end
+	for _, run in listeners do
+		run()
+	end
+end
+
+local camera = workspace.CurrentCamera
+if camera then
+	camera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+end
+
+-- Dark overlay + centred panel with a title and a close button.
+function Kit.modal(name: string, title: string, size: Vector2, onClose: () -> ()): (ScreenGui, Frame, TextLabel)
+	local gui, root = Kit.screen(name, 30)
+	gui.Enabled = false
+	new("TextButton", {
+		Name = "Shade",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Kit.Color.ink,
+		BackgroundTransparency = 0.4,
+		Selectable = false,
+		Parent = root,
+	})
+	local panel: Frame = new("Frame", {
+		Name = "Panel",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(size.X, size.Y),
+		BackgroundColor3 = Kit.Color.panel,
+		Parent = root,
+	}, {
+		Kit.corner(10),
+		Kit.stroke(Kit.Color.line),
+		new("UISizeConstraint", { MaxSize = size }),
+	})
+	local heading = Kit.label(title, 26, {
+		Name = "Title",
+		FontFace = Kit.Font.title,
+		Position = UDim2.fromOffset(20, 12),
+		Size = UDim2.new(1, -90, 0, 34),
+		Parent = panel,
+	})
+	Kit.button("✕", {
+		Name = "Close",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -12, 0, 10),
+		Size = UDim2.fromOffset(40, 40),
+		Parent = panel,
+	}, nil, onClose)
+	local body: Frame = new("Frame", {
+		Name = "Body",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(20, 58),
+		Size = UDim2.new(1, -40, 1, -74),
+		Parent = panel,
+	})
+	return gui, body, heading
+end
+
+function Kit.scroll(props: Props, gap: number?): ScrollingFrame
+	local merged: Props = {
+		BackgroundTransparency = 1,
+		ScrollBarThickness = 5,
+		ScrollBarImageColor3 = Kit.Color.line,
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+	}
+	for key, value in props do
+		merged[key] = value
+	end
+	return new("ScrollingFrame", merged, { Kit.list(gap or 8) })
+end
+
+-- Gamepad players need a selected button when a menu opens.
+function Kit.focus(object: GuiObject)
+	if
+		GuiService:IsTenFootInterface()
+		or game:GetService("UserInputService"):GetLastInputType() == Enum.UserInputType.Gamepad1
+	then
+		GuiService.SelectedObject = object
+	end
+end
+
+return Kit

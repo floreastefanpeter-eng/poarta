@@ -1,0 +1,139 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="fonts.css">
+<style>
+  body { margin: 0; background: #333; overflow: hidden; }
+  #stage { position: relative; overflow: hidden; }
+  .n { position: absolute; box-sizing: border-box; }
+  .t { position: absolute; inset: 0; display: flex; line-height: 1.18; overflow: visible; }
+</style>
+<div id="stage"></div>
+<script type="module">
+import * as THREE from "./three.module.js";
+// A small re-implementation of Roblox's layout rules: enough for our screens.
+const FONTS = [["Oswald", "Oswald", 0.84], ["SpecialElite", "Special Elite", 0.92], ["RobotoMono", "Roboto Mono", 0.86],
+  ["Merriweather", "Merriweather", 0.86], ["", "Figtree", 0.92]];
+const stage = document.getElementById("stage");
+const rgb = (c, a = 1) => `rgba(${c.map(Math.round).join()},${a})`;
+const ruler = document.createElement("div");
+ruler.style.cssText = "position:absolute;visibility:hidden;line-height:1.18"; document.body.append(ruler);
+const fontOf = (n) => { const f = FONTS.find(f => (n.FontFace || "").includes(f[0])); return { family: f[1], k: f[2], bold: (n.FontFace || "").endsWith("bold") || (n.FontFace || "").includes("BuilderSansBold") }; };
+function style(el, n, size) {
+  const f = fontOf(n);
+  el.style.fontFamily = `"${f.family}"`; el.style.fontSize = size * f.k + "px"; el.style.fontWeight = f.bold ? 700 : (f.family === "Oswald" ? 500 : 400);
+}
+function measure(n, width, size) {
+  style(ruler, n, size); ruler.textContent = n.Text;
+  ruler.style.whiteSpace = width ? "pre-wrap" : "pre"; ruler.style.width = width ? width + "px" : "auto";
+  const r = ruler.getBoundingClientRect(); return [Math.ceil(r.width), Math.ceil(r.height)];
+}
+const kid = (n, c) => n.children.find(x => x.class === c);
+const isGui = (n) => /Frame|Label|Button|CanvasGroup/.test(n.class) && n.Visible !== false;
+
+function pads(n) { const p = kid(n, "UIPadding"); const g = (v, s) => v ? v[0] * s + v[1] : 0;
+  return (w, h) => p ? { l: g(p.PaddingLeft, w), r: g(p.PaddingRight, w), t: g(p.PaddingTop, h), b: g(p.PaddingBottom, h) } : { l: 0, r: 0, t: 0, b: 0 }; }
+
+function sizeOf(n, pw, ph) {
+  let w = n.Size[0] * pw + n.Size[1], h = n.Size[2] * ph + n.Size[3];
+  const auto = n.AutomaticSize || "None";
+  const limit = kid(n, "UISizeConstraint"); if (limit?.MaxSize) { w = Math.min(w, limit.MaxSize[0]); h = Math.min(h, limit.MaxSize[1]); }
+  if (auto !== "None") {
+    const p = pads(n)(w, h);
+    if (n.Text) {
+      const [tw, th] = measure(n, auto === "Y" ? w - p.l - p.r : 0, n.TextSize);
+      if (auto !== "Y") w = Math.max(w, tw + p.l + p.r); if (auto !== "X") h = Math.max(h, th + p.t + p.b);
+    }
+    if (n.children.some(isGui)) {
+      const c = arrange(n, w, h).content;
+      if (auto !== "Y") w = Math.max(w, c[0] + p.l + p.r); if (auto !== "X") h = Math.max(h, c[1] + p.t + p.b);
+    }
+  }
+  return [w, h];
+}
+function arrange(n, w, h) {
+  const p = pads(n)(w, h), iw = w - p.l - p.r, ih = h - p.t - p.b;
+  const list = kid(n, "UIListLayout"), grid = kid(n, "UIGridLayout");
+  const kids = n.children.filter(isGui); const out = []; let content = [0, 0];
+  if (list || grid) kids.sort((a, b) => a.LayoutOrder - b.LayoutOrder);
+  if (grid) {
+    const c = grid.CellSize, g = grid.CellPadding; const cw = c[0] * iw + c[1], ch = c[2] * ih + c[3], gx = g[1], gy = g[3];
+    const per = Math.max(1, Math.floor((iw + gx + 0.5) / (cw + gx)));
+    kids.forEach((k, i) => out.push([k, p.l + (i % per) * (cw + gx), p.t + Math.floor(i / per) * (ch + gy), cw, ch]));
+    content = [iw, Math.ceil(kids.length / per) * (ch + gy) - gy];
+  } else if (list) {
+    const hor = list.FillDirection === "Horizontal"; const gap = list.Padding ? list.Padding[1] : 0; let at = 0; const rows = [];
+    for (const k of kids) { const [kw, kh] = sizeOf(k, iw, ih); rows.push([k, kw, kh]); at += (hor ? kw : kh) + gap; content[hor ? 1 : 0] = Math.max(content[hor ? 1 : 0], hor ? kh : kw); }
+    at = Math.max(0, at - gap); content[hor ? 0 : 1] = at;
+    const ax = { Left: 0, Center: 0.5, Right: 1 }[list.HorizontalAlignment], ay = { Top: 0, Center: 0.5, Bottom: 1 }[list.VerticalAlignment];
+    let cur = hor ? p.l + (iw - at) * ax : p.t + (ih - at) * ay;
+    if (hor ? iw < at : ih < at) cur = hor ? p.l : p.t;
+    for (const [k, kw, kh] of rows) { out.push(hor ? [k, cur, p.t + (ih - kh) * ay, kw, kh] : [k, p.l + (iw - kw) * ax, cur, kw, kh]); cur += (hor ? kw : kh) + gap; }
+  } else for (const k of kids) {
+    const [kw, kh] = sizeOf(k, iw, ih); const q = k.Position, a = k.AnchorPoint;
+    const x = p.l + q[0] * iw + q[1] - a[0] * kw, y = p.t + q[2] * ih + q[3] - a[1] * kh; out.push([k, x, y, kw, kh]);
+    if (k.AutomaticSize !== undefined) content = [Math.max(content[0], x + kw - p.l), Math.max(content[1], y + kh - p.t)];
+  }
+  return { out, content };
+}
+const views = [];
+function draw(n, parent, x, y, w, h, alpha) {
+  const el = document.createElement("div"); el.className = "n"; el.dataset.name = n.name;
+  const fade = n.GroupTransparency ? 1 - n.GroupTransparency : 1; if (fade < 0.02) return;
+  const scale = kid(n, "UIScale")?.Scale ?? 1; const a = n.AnchorPoint || [0, 0];
+  Object.assign(el.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px", opacity: fade, zIndex: n.ZIndex || 1 });
+  const tf = []; if (n.Rotation) tf.push(`rotate(${n.Rotation}deg)`); if (scale !== 1 && n.name !== "Root") tf.push(`scale(${scale})`);
+  if (tf.length) { el.style.transform = tf.join(" "); el.style.transformOrigin = n.Rotation ? "50% 50%" : `${a[0] * 100}% ${a[1] * 100}%`; }
+  if (n.BackgroundTransparency < 0.99) el.style.background = rgb(n.BackgroundColor3, 1 - n.BackgroundTransparency);
+  const corner = kid(n, "UICorner"); if (corner?.CornerRadius) el.style.borderRadius = Math.min(w, h) * corner.CornerRadius[0] + corner.CornerRadius[1] + "px";
+  const stroke = kid(n, "UIStroke"); if (stroke) el.style.boxShadow = `0 0 0 ${stroke.Thickness}px ${rgb(stroke.Color, 1 - stroke.Transparency)}`;
+  if (n.class === "ScrollingFrame" || n.ClipsDescendants) el.style.overflow = "hidden";
+  if (n.Text && n.TextTransparency < 0.98) {
+    const t = document.createElement("div"); t.className = "t"; const p = pads(n)(w, h); const iw = w - p.l - p.r, ih = h - p.t - p.b;
+    Object.assign(t.style, { left: p.l + "px", right: p.r + "px", top: p.t + "px", bottom: p.b + "px" });
+    let size = n.TextSize;
+    if (n.TextScaled) { size = 100; while (size > 6) { const [tw, th] = measure(n, 0, size); if (tw <= iw && th <= ih) break; size -= 1; } }
+    style(t, n, size); t.style.color = rgb(n.TextColor3, 1 - n.TextTransparency);
+    t.style.justifyContent = { Left: "flex-start", Center: "center", Right: "flex-end" }[n.TextXAlignment]; t.style.textAlign = n.TextXAlignment.toLowerCase();
+    t.style.alignItems = { Top: "flex-start", Center: "center", Bottom: "flex-end" }[n.TextYAlignment];
+    t.style.whiteSpace = n.TextWrapped ? "pre-wrap" : "pre"; if (n.TextStrokeTransparency < 0.95) t.style.textShadow = `0 0 2px rgba(0,0,0,${1 - n.TextStrokeTransparency}),0 1px 2px rgba(0,0,0,.6)`;
+    const s = document.createElement("span"); s.textContent = n.Text; if (n.TextTruncate === "AtEnd") Object.assign(s.style, { overflow: "hidden", textOverflow: "ellipsis" }); t.append(s); el.append(t);
+    // report text that does not fit its box
+    const [tw, th] = measure(n, n.TextWrapped ? iw : 0, size);
+    if (!n.TextScaled && n.TextTruncate !== "AtEnd" && (tw > iw + 3 || th > ih + 6)) window.problems.push(`${n.Text.slice(0, 50)} — ${tw}×${th} in ${Math.round(iw)}×${Math.round(ih)}`);
+  }
+  if (n.bust) { const c = document.createElement("canvas"); const k = 2; c.width = w * k; c.height = h * k; c.style.cssText = "width:100%;height:100%;display:block;border-radius:inherit"; el.append(c); views.push([n.bust, c]); }
+  parent.append(el);
+  for (const [k, kx, ky, kw, kh] of arrange(n, w, h).out) draw(k, el, kx, ky, kw, kh);
+}
+let gl;
+function bust(b, canvas) {
+  gl ||= new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  gl.setSize(canvas.width, canvas.height, false); const s = new THREE.Scene(); s.add(new THREE.AmbientLight(0xffffff, 1.7));
+  const l = new THREE.DirectionalLight(0xfff4e6, 1.8); l.position.set(0.4, 0.7, -1); s.add(l);
+  for (const p of b.parts) {
+    const g = p.s === "Block" ? new THREE.BoxGeometry(1, 1, 1) : p.s === "Ball" ? new THREE.SphereGeometry(0.5, 24, 16) : new THREE.CapsuleGeometry(0.36, 0.28, 8, 24).scale(1.36, 1, 1.36);
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...p.c, THREE.SRGBColorSpace), roughness: 0.85 }));
+    const [a, c, d, e, f, h, i, j, k] = p.r, [x, y, z] = p.z; m.matrixAutoUpdate = false;
+    m.matrix.set(a * x, c * y, d * z, p.p[0], e * x, f * y, h * z, p.p[1], i * x, j * y, k * z, p.p[2], 0, 0, 0, 1); s.add(m);
+    if (p.s === "Head") for (const ex of [-0.2, 0.2]) { const eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 8), new THREE.MeshBasicMaterial({ color: 0x15151a })); eye.position.set(ex, 0.1, -0.57); s.add(eye); }
+  }
+  const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.022, 8, 20, Math.PI), new THREE.MeshBasicMaterial({ color: 0x15151a })); mouth.position.set(0, -0.2, -0.57); mouth.rotation.z = Math.PI; s.add(mouth);
+  const cam = new THREE.PerspectiveCamera(b.fov, canvas.width / canvas.height, 0.1, 50); cam.position.set(...b.from); cam.lookAt(b.from[0] + b.look[0], b.from[1] + b.look[1], b.from[2] + b.look[2]);
+  gl.render(s, cam); canvas.getContext("2d").drawImage(gl.domElement, 0, 0);
+}
+window.render = async (data, background) => {
+  const fix = (n) => { if (!Array.isArray(n.children)) n.children = []; n.children.forEach(fix); }; data.screens.forEach(fix);
+  await Promise.all(["Oswald", "Special Elite", "Roboto Mono", "Merriweather", "Figtree"].flatMap(f => ["400", "700"].map(w => document.fonts.load(`${w} 20px "${f}"`, "aăîșț").catch(() => 0))));
+  stage.innerHTML = ""; views.length = 0; window.problems = [];
+  stage.style.cssText = `width:${data.width}px;height:${data.height}px;background:${background ? `url(${background}) center/cover` : "#4a5560"}`;
+  data.screens.sort((a, b) => a.DisplayOrder - b.DisplayOrder);
+  for (const s of data.screens) for (const root of s.children.filter(isGui)) {
+    const k = kid(root, "UIScale")?.Scale ?? 1; const box = document.createElement("div");
+    box.style.cssText = `position:absolute;left:0;top:0;width:${data.width / k}px;height:${data.height / k}px;transform:scale(${k});transform-origin:0 0`;
+    stage.append(box); draw(root, box, 0, 0, data.width / k, data.height / k);
+  }
+  for (const [b, c] of views) bust(b, c);
+  return [...new Set(window.problems)];
+};
+window.ready = true;
+</script>

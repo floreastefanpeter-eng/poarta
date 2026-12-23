@@ -1,0 +1,11 @@
+/build
+sourcemap.json
+globalTypes.d.luau
+node_modules
+*.rbxl.lock
+*.rbxlx.lock
+.DS_Store
+tools/preview/three.*.js
+tools/preview/fonts
+tools/preview/fonts.css
+tools/preview/background.jpg

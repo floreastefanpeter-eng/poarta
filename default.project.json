@@ -1,0 +1,104 @@
+{
+  "name": "Poarta",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/shared" },
+      "Assets": {
+        "$className": "Folder",
+        "Vehicles": { "$path": "assets/Vehicles.rbxm" }
+      }
+    },
+    "ServerScriptService": {
+      "Server": { "$path": "src/server" }
+    },
+    "StarterPlayer": {
+      "$properties": {
+        "CameraMaxZoomDistance": 40,
+        "CharacterWalkSpeed": 14,
+        "LoadCharacterAppearance": true,
+        "EnableMouseLockOption": true
+      },
+      "StarterPlayerScripts": {
+        "Client": { "$path": "src/client" }
+      }
+    },
+    "StarterGui": {
+      "$properties": {
+        "ScreenOrientation": "LandscapeSensor",
+        "ShowDevelopmentGui": true
+      }
+    },
+    "Workspace": {
+      "$properties": {
+        "StreamingEnabled": true,
+        "StreamingMinRadius": 128,
+        "StreamingTargetRadius": 640,
+        "FallenPartsDestroyHeight": -80
+      },
+      "Map": { "$path": "assets/Map.rbxm" }
+    },
+    "Lighting": {
+      "$properties": {
+        "LightingStyle": "Realistic",
+        "PrioritizeLightingQuality": true,
+        "Technology": "Future",
+        "GlobalShadows": true,
+        "ShadowSoftness": 0.15,
+        "Brightness": 2.6,
+        "ExposureCompensation": 0.1,
+        "EnvironmentDiffuseScale": 1,
+        "EnvironmentSpecularScale": 1,
+        "Ambient": [0.18, 0.19, 0.22],
+        "OutdoorAmbient": [0.38, 0.4, 0.46],
+        "ClockTime": 7.2,
+        "GeographicLatitude": 41
+      },
+      "Atmosphere": {
+        "$className": "Atmosphere",
+        "$properties": {
+          "Density": 0.33,
+          "Offset": 0.2,
+          "Color": [0.78, 0.8, 0.84],
+          "Decay": [0.42, 0.44, 0.52],
+          "Glare": 0.25,
+          "Haze": 1.4
+        }
+      },
+      "Sky": {
+        "$className": "Sky",
+        "$properties": { "SunAngularSize": 11, "MoonAngularSize": 9, "StarCount": 2200 }
+      },
+      "Bloom": {
+        "$className": "BloomEffect",
+        "$properties": { "Intensity": 0.35, "Size": 22, "Threshold": 1.6 }
+      },
+      "Grade": {
+        "$className": "ColorCorrectionEffect",
+        "$properties": {
+          "Brightness": 0.01,
+          "Contrast": 0.09,
+          "Saturation": -0.08,
+          "TintColor": [1, 0.985, 0.96]
+        }
+      },
+      "SunRays": {
+        "$className": "SunRaysEffect",
+        "$properties": { "Intensity": 0.05, "Spread": 0.6 }
+      }
+    },
+    "Players": { "$properties": { "CharacterAutoLoads": false, "RespawnTime": 4 } },
+    "MaterialService": { "$properties": { "Use2022Materials": true } },
+    "SoundService": { "$properties": { "RespectFilteringEnabled": true, "AmbientReverb": "City" } },
+    "Teams": {
+      "Guards": {
+        "$className": "Team",
+        "$properties": { "AutoAssignable": false, "TeamColor": { "BrickColor": 23 } }
+      },
+      "Travelers": {
+        "$className": "Team",
+        "$properties": { "AutoAssignable": false, "TeamColor": { "BrickColor": 106 } }
+      }
+    }
+  }
+}

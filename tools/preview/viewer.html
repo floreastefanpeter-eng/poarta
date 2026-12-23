@@ -1,0 +1,132 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>body{margin:0;background:#9fb2c4;overflow:hidden}</style>
+<script type="module">
+import * as THREE from "./three.module.js";
+const MATERIALS = {
+  Glass: [0.08, 0.0], Metal: [0.42, 0.75], DiamondPlate: [0.5, 0.7], CorrodedMetal: [0.85, 0.4],
+  SmoothPlastic: [0.35, 0.05], Asphalt: [0.95, 0], Neon: [1, 0],
+};
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+document.body.appendChild(renderer.domElement);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, 1, 0.2, 1500);
+const sun = new THREE.DirectionalLight(0xfff0dc, 3.4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.06;
+const hemi = new THREE.HemisphereLight(0xbfd2ea, 0x6d6a60, 1.5);
+scene.add(sun, sun.target, hemi);
+
+function wedge() {
+  const g = new THREE.BufferGeometry();
+  const h = 0.5, v = [
+    [-h,-h,-h],[h,-h,-h],[h,-h,h],[-h,-h,h],[-h,h,h],[h,h,h]];
+  const tris = [[0,1,2],[0,2,3],[3,2,5],[3,5,4],[0,4,5],[0,5,1],[0,3,4],[1,5,2]];
+  const pos = [];
+  for (const t of tris) for (const i of t) pos.push(...v[i]);
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+const cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 24); cyl.rotateZ(Math.PI / 2);
+const GEO = { Block: new THREE.BoxGeometry(1,1,1), Ball: new THREE.SphereGeometry(0.5, 20, 14), Cylinder: cyl, Wedge: wedge() };
+
+// cheap world-space grain so large surfaces do not look like plastic
+function grain(material, amount) {
+  material.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vW;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvec4 wp=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nwp=instanceMatrix*wp;\n#endif\nvW=(modelMatrix*wp).xyz;");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
+      varying vec3 vW;
+      float hh(vec3 p){return fract(sin(dot(p,vec3(12.9,78.2,37.7)))*43758.5);}
+      float nn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+        return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),
+                   mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z);}`)
+      .replace("#include <color_fragment>", `#include <color_fragment>
+      float gg=nn(vW*.35)*.5+nn(vW*2.1)*.3+nn(vW*9.)*.2; diffuseColor.rgb*=1.+(gg-.5)*${amount.toFixed(2)};`);
+  };
+}
+window.build = (data) => {
+  const groups = {};
+  for (const p of data.parts) {
+    const key = [p.s, p.m, p.t > 0.01 ? p.t.toFixed(1) : 0, p.k].join("|");
+    (groups[key] ||= []).push(p);
+  }
+  const m = new THREE.Matrix4(), color = new THREE.Color();
+  for (const [key, list] of Object.entries(groups)) {
+    const [shape, mat, alpha, shadow] = key.split("|");
+    const [rough, metal] = MATERIALS[mat] || [0.88, 0];
+    const material = mat === "Neon" ? new THREE.MeshBasicMaterial({ toneMapped: false })
+      : new THREE.MeshStandardMaterial({ roughness: rough, metalness: metal * 0.5 });
+    if (mat !== "Neon" && mat !== "Glass" && mat !== "SmoothPlastic") grain(material, 0.45);
+    if (+alpha > 0) { material.transparent = true; material.opacity = 1 - alpha; material.depthWrite = false; }
+    const mesh = new THREE.InstancedMesh(GEO[shape], material, list.length);
+    list.forEach((p, i) => {
+      const [a,b,c,d,e,f,g,h,j] = p.r; let [x,y,z] = p.z;
+      if (shape === "Cylinder") y = z = Math.min(y, z);
+      m.set(a*x,b*y,c*z,p.p[0], d*x,e*y,f*z,p.p[1], g*x,h*y,j*z,p.p[2], 0,0,0,1);
+      mesh.setMatrixAt(i, m);
+      mesh.setColorAt(i, color.setRGB(...p.c, THREE.SRGBColorSpace));
+    });
+    mesh.castShadow = shadow === "true" && !(+alpha > 0.2) && mat !== "Neon";
+    mesh.receiveShadow = true; mesh.frustumCulled = false;
+    scene.add(mesh);
+  }
+  for (const p of data.parts) if (p.text) {
+    const [sx, sy, sz] = p.z;
+    const side = p.face === "Front" || p.face === "Back";
+    const w = side ? sx : (p.face === "Top" ? sx : sz), hgt = p.face === "Top" ? sz : sy;
+    const cv = document.createElement("canvas"); const k = Math.min(64, 1000 / Math.max(w, hgt));
+    cv.width = w * k; cv.height = hgt * k; const x = cv.getContext("2d");
+    x.fillStyle = `rgb(${p.tc.map(v => v * 255).join()})`; x.textAlign = "center"; x.textBaseline = "middle";
+    const lines = p.text.replace(/<[^>]+>/g, "").split("\n");
+    let size = cv.height * 0.82 / lines.length;
+    x.font = `700 ${size}px Arial`;
+    const widest = Math.max(...lines.map(l => x.measureText(l).width));
+    size *= Math.min(1, cv.width * 0.92 / widest); x.font = `700 ${size}px Arial`;
+    lines.forEach((l, i) => x.fillText(l, cv.width / 2, cv.height / 2 + (i - (lines.length - 1) / 2) * size * 1.12));
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const mat = p.glow ? new THREE.MeshBasicMaterial({ map: tex, transparent: true }) : new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.8 });
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, hgt), mat);
+    const rot = new THREE.Matrix4().set(p.r[0],p.r[1],p.r[2],p.p[0], p.r[3],p.r[4],p.r[5],p.p[1], p.r[6],p.r[7],p.r[8],p.p[2], 0,0,0,1);
+    const local = new THREE.Matrix4();
+    if (p.face === "Front") local.makeRotationY(Math.PI).setPosition(0, 0, -sz / 2 - 0.02);
+    else if (p.face === "Back") local.setPosition(0, 0, sz / 2 + 0.02);
+    else if (p.face === "Right") local.makeRotationY(Math.PI / 2).setPosition(sx / 2 + 0.02, 0, 0);
+    else if (p.face === "Left") local.makeRotationY(-Math.PI / 2).setPosition(-sx / 2 - 0.02, 0, 0);
+    else local.makeRotationX(-Math.PI / 2).setPosition(0, sy / 2 + 0.02, 0);
+    plane.matrixAutoUpdate = false; plane.matrix.multiplyMatrices(rot, local);
+    scene.add(plane);
+  }
+  window.allLights = data.lights;
+};
+let added = [];
+window.shoot = (o) => {
+  renderer.setSize(o.w, o.h); camera.aspect = o.w / o.h; camera.fov = o.fov || 60; camera.updateProjectionMatrix();
+  camera.position.set(...o.from); camera.lookAt(...o.to);
+  const night = !!o.night;
+  scene.background = new THREE.Color(night ? 0x0c1420 : 0xb4c4d4);
+  scene.fog = new THREE.Fog(scene.background, night ? 60 : 160, o.fog || 620);
+  sun.intensity = night ? 0.25 : 3.4; hemi.intensity = night ? 0.35 : 1.5;
+  renderer.toneMappingExposure = night ? 1.3 : 0.85;
+  const t = new THREE.Vector3(...o.to), dir = new THREE.Vector3(...(o.sun || [0.55, 0.62, 0.45])).normalize();
+  sun.target.position.copy(t); sun.position.copy(t).addScaledVector(dir, 260);
+  const S = o.shadow || 130; Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 620 });
+  sun.shadow.camera.updateProjectionMatrix();
+  added.forEach(l => scene.remove(l)); added = [];
+  if (night) {
+    const near = window.allLights.map(l => [l, new THREE.Vector3(...l.p).distanceTo(t)]).sort((a, b) => a[1] - b[1]).slice(0, 26);
+    for (const [l] of near) {
+      const pl = new THREE.PointLight(new THREE.Color(...l.c), l.brightness * 90, l.range * 1.6, 1.8);
+      pl.position.set(l.p[0], l.p[1] - 0.8, l.p[2]); scene.add(pl); added.push(pl);
+    }
+  }
+  renderer.render(scene, camera);
+  return renderer.domElement.toDataURL("image/jpeg", 0.9);
+};
+window.ready = true;
+</script>
