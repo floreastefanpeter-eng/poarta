@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameConfig = require(Shared.Config.GameConfig)
 local Net = require(Shared.Net)
 local Signal = require(Shared.Util.Signal)
 local Types = require(Shared.Types)
@@ -31,14 +32,32 @@ export type Profile = {
 	day: number,
 	daily: { day: number, points: number },
 	tutorialDone: boolean,
+	quests: { [string]: number },
 }
+
+export type Mission = {
+	id: string,
+	kind: string,
+	step: number,
+	steps: number,
+	left: number,
+	points: { Vector3 },
+	riddle: string?,
+	deadline: number?,
+	hold: { from: number, seconds: number }?,
+	pay: number,
+	bonus: { id: string, state: string },
+	new: boolean,
+}
+
+export type Odds = { rows: { { id: number, name: string, chance: number, picked: boolean } }, drawn: boolean }
 
 export type TravelerState = {
 	documents: { Types.Document },
 	appearance: Types.Appearance,
 	problems: { Types.Problem },
 	contraband: string?,
-	mission: { id: string, destination: string, position: Vector3, pay: number },
+	mission: Mission,
 	status: string,
 	queuePosition: number,
 	station: string?,
@@ -53,8 +72,9 @@ local Store = {
 	traveler = nil :: TravelerState?,
 	daily = nil :: any,
 	goal = nil :: { id: string, target: number, progress: number, done: boolean }?,
+	odds = nil :: Odds?,
 	-- fired as (what) with what = "phase" | "profile" | "city" | "case" |
-	-- "traveler" | "role" | "station" | "daily" | "goal"
+	-- "traveler" | "role" | "station" | "daily" | "goal" | "odds"
 	Changed = Signal.new(),
 }
 
@@ -66,6 +86,32 @@ end
 
 function Store.station(): string?
 	return player:GetAttribute("Station") :: any
+end
+
+-- Between shifts and until the draw is over the screen belongs to the draw.
+function Store.drawing(): boolean
+	local phase = Store.phase
+	if not phase then
+		return false
+	end
+	return phase.phase == "Intermission"
+		or (
+			phase.phase == "Briefing"
+			and Store.secondsLeft() > GameConfig.Phases.Briefing - GameConfig.Roles.DrawSeconds + 0.1
+		)
+end
+
+-- Percent chance to be a guard next shift; nil while alone on the server.
+function Store.chance(): number?
+	local odds = Store.odds
+	if odds and #odds.rows > 1 then
+		for _, row in odds.rows do
+			if row.id == player.UserId then
+				return row.chance
+			end
+		end
+	end
+	return nil
 end
 
 function Store.on(topics: { string }, handler: () -> ())
@@ -121,6 +167,10 @@ function Store.start()
 	Net.listen("DailyState", function(payload)
 		Store.daily = payload
 		changed("daily")
+	end)
+	Net.listen("Odds", function(payload)
+		Store.odds = payload
+		changed("odds")
 	end)
 	Net.listen("Goal", function(payload)
 		Store.goal = payload

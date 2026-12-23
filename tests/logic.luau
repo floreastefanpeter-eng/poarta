@@ -325,6 +325,127 @@ test("every id used by the rules has a text", function()
 	end
 end)
 
+test("the draw: chances are real, add up, and nobody is certain to be forgotten", function()
+	local Lottery = logic("Lottery")
+	local rng = shared("Util/Rng").new(5)
+	for _, case in
+		{
+			{ { 2, 2, 2 }, 1 },
+			{ { 1, 4 }, 1 },
+			{ { 1, 3, 5, 14, 2, 2, 8 }, 3 },
+			{ { 14, 1, 1, 1, 1, 1, 1, 1, 1, 1 }, 4 },
+			{ { 7 }, 1 },
+		}
+	do
+		local weights, slots = case[1], case[2]
+		local chances = Lottery.chances(weights, slots)
+		local sum, hits = 0, table.create(#weights, 0)
+		for index, chance in chances do
+			sum += chance
+			truthy(chance > 0 and chance <= 1, "chance " .. chance)
+			for other, weight in weights do
+				truthy(weights[index] <= weight or chance >= chances[other], "more weight, more chance")
+			end
+		end
+		truthy(math.abs(sum - math.min(slots, #weights)) < 1e-9, "sum " .. sum)
+		local rounds = 20000
+		for _ = 1, rounds do
+			local picks = Lottery.draw(chances, slots, rng)
+			equal(#picks, math.min(slots, #weights), "guards drawn")
+			for _, index in picks do
+				hits[index] += 1
+			end
+		end
+		for index, chance in chances do
+			local seen = hits[index] / rounds
+			truthy(math.abs(seen - chance) < 0.015, `{index}: shown {chance}, real {seen}`)
+		end
+	end
+end)
+
+test("every quest can be finished, in every order, and has all its texts", function()
+	local QuestRun, Quests, Locale = logic("QuestRun"), shared("Config/Quests"), shared("Locale")
+	local rng = shared("Util/Rng").new(9)
+	local kinds = {}
+	for id, quest in Quests.List do
+		kinds[quest.kind .. (quest.purpose or "")] = true
+		for _, name in { "title", "brief", "end" } do
+			truthy(Locale.has(`quest.{id}.{name}`), `quest.{id}.{name}`)
+		end
+		for index, step in quest.steps do
+			if step.order == "riddle" then
+				for _, place in step.places do
+					truthy(Locale.has("riddle." .. place), "riddle." .. place)
+				end
+			else
+				truthy(Locale.has(`quest.{id}.{index}`), `quest.{id}.{index}`)
+				truthy(#step.places <= 4, "markers for every place")
+			end
+			truthy(index == #quest.steps or Locale.has(`quest.{id}.{index}.done`), `quest.{id}.{index}.done`)
+			truthy(not step.carry or Quests.Props[step.carry], "prop")
+			truthy(index > 1 or not step.carry, "nothing suspicious at the window")
+		end
+		for _ = 1, 40 do
+			local now = 0
+			local run = QuestRun.new(id, rng, now)
+			local event
+			for _ = 1, 400 do
+				event = QuestRun.tick(run, rng, rng:pick(run.open), false, now)
+				if event == "hold" then
+					-- wait at the same place until it counts
+					local place = run.holdPlace
+					repeat
+						now += 0.4
+						event = QuestRun.tick(run, rng, place, false, now)
+					until event
+				end
+				now += 0.4
+				if event == "done" then
+					break
+				end
+			end
+			equal(event, "done", id)
+			equal(run.late, false, id .. " in time")
+			equal(QuestRun.tick(run, rng, nil, false, now), nil, "over is over")
+		end
+	end
+	for _, bonus in Quests.Bonuses do
+		truthy(Locale.has("bonus." .. bonus), bonus)
+	end
+	-- every reason to come has a quest of its own
+	for _, need in { "cleanwork", "cleanfamily", "cleantransit", "cleantourism", "refugee", "smuggler", "spy" } do
+		truthy(kinds[need], need)
+	end
+	for _ = 1, 50 do
+		equal(Quests.List[QuestRun.pick(rng, "clean", "family", {})].purpose, "family")
+	end
+end)
+
+test("quests: a guard nearby, walking away, and being late", function()
+	local QuestRun = logic("QuestRun")
+	local rng = shared("Util/Rng").new(3)
+	local spy = QuestRun.new("blueprints", rng, 0)
+	equal(QuestRun.tick(spy, rng, "powerstation", true, 1), "seen")
+	equal(QuestRun.tick(spy, rng, "powerstation", true, 2), nil, "said once")
+	equal(QuestRun.tick(spy, rng, "powerstation", false, 3), "hold")
+	equal(QuestRun.tick(spy, rng, "powerstation", true, 5), "seen", "caught in the act")
+	equal(QuestRun.tick(spy, rng, "powerstation", false, 6), "hold")
+	equal(QuestRun.tick(spy, rng, nil, false, 8), "left")
+	equal(QuestRun.tick(spy, rng, "powerstation", false, 9), "hold", "from the start")
+	equal(QuestRun.tick(spy, rng, "powerstation", false, 13.9), nil)
+	equal(QuestRun.tick(spy, rng, "powerstation", false, 14), "step")
+	equal(QuestRun.tick(spy, rng, "powerstation", false, 15), nil, "that place is done")
+
+	local cake = QuestRun.new("birthday", rng, 0)
+	QuestRun.tick(cake, rng, "bakery", false, 100)
+	equal(QuestRun.tick(cake, rng, "bakery", false, 102), "step")
+	equal(QuestRun.tick(cake, rng, nil, false, 121), nil)
+	equal(QuestRun.tick(cake, rng, nil, false, 122.5), "late")
+	equal(QuestRun.tick(cake, rng, nil, false, 123), nil, "late once")
+	equal(QuestRun.tick(cake, rng, "home", false, 130), "done", "late, but done")
+	equal(cake.late, true)
+end)
+
 test("every text key written in the code exists", function()
 	local Locale = shared("Locale")
 	local missing = {}
@@ -341,10 +462,20 @@ test("every text key written in the code exists", function()
 				for key in string.gmatch(source, '"((%a+)%.[%w%.]+)"') do
 					local head = string.split(key, ".")[1]
 					if
-						table.find(
-							{ "notice", "traveler", "event", "shop", "daily", "citation", "ui", "report", "finding" },
-							head
-						)
+						table.find({
+							"notice",
+							"traveler",
+							"event",
+							"draw",
+							"mission",
+							"bonus",
+							"shop",
+							"daily",
+							"citation",
+							"ui",
+							"report",
+							"finding",
+						}, head)
 					then
 						if not Locale.has(key) and string.sub(key, -1) ~= "." then
 							table.insert(missing, item.Name .. ": " .. key)

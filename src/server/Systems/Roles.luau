@@ -1,6 +1,7 @@
 --!strict
--- Who is a guard and who is a traveler. Players state a wish; the server keeps
--- the numbers fair and rotates.
+-- Who is a guard and who is a traveler. Nobody chooses: before every shift the
+-- guards are drawn. Working as a traveler and finishing quests raises your
+-- chance, a shift at the gate lowers it again.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -9,9 +10,12 @@ local Teams = game:GetService("Teams")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.Config.GameConfig)
 local Net = require(Shared.Net)
+local Rng = require(Shared.Util.Rng)
 local Types = require(Shared.Types)
+local Lottery = require(script.Parent.Parent.Logic.Lottery)
 local Combat = require(script.Parent.Combat)
 local Duty = require(script.Parent.Duty)
+local PlayerData = require(script.Parent.PlayerData)
 local Spawner = require(script.Parent.Spawner)
 local State = require(script.Parent.State)
 local Stations = require(script.Parent.Stations)
@@ -19,12 +23,11 @@ local Travelers = require(script.Parent.Travelers)
 
 local Roles = {}
 
-local wishes: { [Player]: Types.RoleName } = {}
-local guardShifts: { [Player]: number } = {} -- in a row
-local lastSwitch: { [Player]: number } = {}
+local SETTINGS = GameConfig.Roles
+local rng = Rng.new(os.time() + 4242)
 
 function Roles.slots(playerCount: number): number
-	return math.clamp(math.ceil(playerCount / GameConfig.Roles.PlayersPerGuard), 1, GameConfig.Roles.MaxGuards)
+	return math.clamp(math.ceil(playerCount / SETTINGS.PlayersPerGuard), 1, SETTINGS.MaxGuards)
 end
 
 local function roleOf(player: Player): Types.RoleName?
@@ -40,6 +43,56 @@ function Roles.guards(): { Player }
 	end
 	return list
 end
+
+-- ── Chances ─────────────────────────────────────────────────────────────────
+
+-- What the player will bring to the next draw, this shift included.
+local function weightOf(player: Player): number
+	local profile = PlayerData.get(player)
+	local weight = if profile then profile.guardWeight else SETTINGS.StartWeight
+	if State.phase == "Shift" and roleOf(player) == "Traveler" and Travelers.tookPart(player) then
+		weight += SETTINGS.ShiftWeight
+	end
+	return math.clamp(weight, SETTINGS.GuardWeight, SETTINGS.MaxWeight)
+end
+
+local function addWeight(player: Player, amount: number)
+	PlayerData.update(player, function(profile)
+		profile.guardWeight = math.min(SETTINGS.MaxWeight, profile.guardWeight + amount)
+	end)
+end
+
+-- Everybody who will take part in the next draw, with their real chances.
+local function candidates(): ({ Player }, { number })
+	local list = {}
+	for _, player in Players:GetPlayers() do
+		if roleOf(player) and PlayerData.get(player) then
+			table.insert(list, player)
+		end
+	end
+	local weights = {}
+	for _, player in list do
+		table.insert(weights, weightOf(player))
+	end
+	return list, Lottery.chances(weights, Roles.slots(#list))
+end
+
+local function sendOdds(picks: { Player }?)
+	local list, chances = candidates()
+	local rows = {}
+	for index, player in list do
+		table.insert(rows, {
+			id = player.UserId,
+			name = player.DisplayName,
+			chance = math.floor(chances[index] * 100 + 0.5),
+			picked = picks ~= nil and table.find(picks, player) ~= nil,
+		})
+	end
+	Net.sendAll("Odds", { rows = rows, drawn = picks ~= nil })
+end
+Roles.sendOdds = sendOdds
+
+-- ── Teams ───────────────────────────────────────────────────────────────────
 
 local function spawnFor(player: Player)
 	if roleOf(player) == "Guard" then
@@ -58,55 +111,63 @@ local function assign(player: Player, role: Types.RoleName)
 	task.spawn(spawnFor, player)
 end
 
--- New teams before every shift. Wishes first, then whoever waited longest.
-function Roles.assignAll()
-	local players = Players:GetPlayers()
-	local slots = Roles.slots(#players)
-	local function priority(player: Player): number
-		local wish = wishes[player]
-		local score = if wish == "Guard" then 0 elseif wish == nil then 10 else 20
-		-- two shifts in a row at the gate: let somebody else try
-		return score + (guardShifts[player] or 0) * 6 + player.UserId % 97 / 100
+-- Draws the guards of the next shift and shows everybody the result. The
+-- teams only change with `assign`, when the drum on the screens has stopped.
+function Roles.draw(): { Player }
+	local list, chances = candidates()
+	local picks = {}
+	for _, index in Lottery.draw(chances, Roles.slots(#list), rng) do
+		table.insert(picks, list[index])
 	end
-	table.sort(players, function(a, b)
-		return priority(a) < priority(b)
-	end)
-	for index, player in players do
-		if index <= slots then
-			guardShifts[player] = (guardShifts[player] or 0) + 1
-			assign(player, "Guard")
-		else
-			guardShifts[player] = 0
-			assign(player, "Traveler")
+	sendOdds(picks)
+	return picks
+end
+
+function Roles.assign(picks: { Player })
+	for _, player in Players:GetPlayers() do
+		if PlayerData.get(player) and roleOf(player) then
+			local guard = table.find(picks, player) ~= nil
+			assign(player, if guard then "Guard" else "Traveler")
+			if guard then
+				-- paid at once: leaving early does not keep the good chance
+				PlayerData.update(player, function(profile)
+					profile.guardWeight = SETTINGS.GuardWeight
+				end)
+			end
 		end
+	end
+	Roles.ensureGuard()
+	State.RolesAssigned:fire()
+end
+
+-- The gate may never stand empty. Whoever has the best chance steps in, and
+-- keeps that chance: helping out is not a shift.
+function Roles.ensureGuard()
+	if #Roles.guards() > 0 then
+		return
+	end
+	local list, chances = candidates()
+	local best, bestChance = nil :: Player?, -1
+	for index, player in list do
+		if chances[index] > bestChance then
+			best, bestChance = player, chances[index]
+		end
+	end
+	if best then
+		Duty.notice(best, "notice.promotedToGuard", "good")
+		assign(best, "Guard")
 	end
 end
 
-local function onWish(player: Player, role: string)
-	if role ~= "Guard" and role ~= "Traveler" then
-		return
+-- After the shift: a traveler who really tried comes closer to the gate.
+function Roles.settle()
+	for _, player in Players:GetPlayers() do
+		if roleOf(player) == "Traveler" and Travelers.tookPart(player) then
+			addWeight(player, SETTINGS.ShiftWeight)
+		end
 	end
-	wishes[player] = role
-	player:SetAttribute("Wish", role)
-	if State.phase ~= "Shift" or roleOf(player) == role then
-		return
-	end
-	-- switching in the middle of a shift, if the numbers allow it
-	if os.clock() - (lastSwitch[player] or -100) < 30 then
-		Duty.notice(player, "notice.switchCooldown", "warn")
-		return
-	end
-	local guards = #Roles.guards()
-	if role == "Guard" and guards >= Roles.slots(#Players:GetPlayers()) then
-		Duty.notice(player, "notice.guardsFull", "warn")
-		return
-	end
-	if role == "Traveler" and guards <= 1 then
-		Duty.notice(player, "notice.lastGuard", "warn")
-		return
-	end
-	lastSwitch[player] = os.clock()
-	assign(player, role)
+	Travelers.forgetParts()
+	sendOdds()
 end
 
 local function onJoin(player: Player)
@@ -124,14 +185,11 @@ local function onJoin(player: Player)
 	end)
 end
 
--- Called once the profile is loaded.
+-- Called once the profile is loaded. Newcomers wait for the next draw, unless
+-- nobody is at the gate.
 function Roles.join(player: Player)
-	local guards = #Roles.guards()
-	if guards < Roles.slots(#Players:GetPlayers()) then
-		assign(player, "Guard")
-	else
-		assign(player, "Traveler")
-	end
+	assign(player, if #Roles.guards() == 0 then "Guard" else "Traveler")
+	sendOdds()
 end
 
 function Roles.init()
@@ -139,22 +197,23 @@ function Roles.init()
 end
 
 function Roles.start()
-	Net.on("SetRole", onWish)
 	Players.PlayerAdded:Connect(onJoin)
 	for _, player in Players:GetPlayers() do
 		onJoin(player)
 	end
-	Players.PlayerRemoving:Connect(function(player)
-		wishes[player] = nil
-		guardShifts[player] = nil
-		lastSwitch[player] = nil
+	Travelers.TookPart:connect(function()
+		sendOdds()
+	end)
+	Travelers.QuestDone:connect(function(player: Player, bonus: boolean)
+		addWeight(player, SETTINGS.QuestWeight + (if bonus then SETTINGS.BonusWeight else 0))
+		sendOdds()
+	end)
+	Players.PlayerRemoving:Connect(function()
 		task.defer(function()
-			-- the gate may never stand empty
-			local remaining = Players:GetPlayers()
-			if State.phase == "Shift" and #remaining > 0 and #Roles.guards() == 0 then
-				Duty.notice(remaining[1], "notice.promotedToGuard", "good")
-				assign(remaining[1], "Guard")
+			if State.phase == "Shift" then
+				Roles.ensureGuard()
 			end
+			sendOdds()
 		end)
 	end)
 end

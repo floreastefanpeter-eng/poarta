@@ -13,7 +13,6 @@ type Inbound = { args: { Check }, rate: number, burst: number }
 -- client → server
 Net.Inbound = {
 	Ready = { args = {}, rate = 1, burst = 2 },
-	SetRole = { args = { "string" }, rate = 2, burst = 4 },
 	Operate = { args = { "string" }, rate = 2, burst = 3 },
 	LeaveStation = { args = {}, rate = 2, burst = 3 },
 	Ask = { args = { "string" }, rate = 3, burst = 6 },
@@ -45,6 +44,7 @@ Net.Outbound = {
 	"Ammo",
 	"WorldEvent",
 	"Goal",
+	"Odds",
 	"DailyState",
 	"Radio",
 	"Stamp",

@@ -18,6 +18,7 @@ local State = {
 	inspection = false, -- headquarters is watching: pay and fines count double
 	blackout = false,
 	PhaseChanged = Signal.new(), -- (phase)
+	RolesAssigned = Signal.new(), -- () after the draw of every shift
 }
 
 return State

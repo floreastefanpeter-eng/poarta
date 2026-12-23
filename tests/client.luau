@@ -225,12 +225,18 @@ test("the client starts without errors and announces itself", function()
 	truthy(gui("Hud"), "HUD")
 end)
 
-test("choosing a side between shifts", function()
+-- Sets who the draw will favour.
+local function rig(who, guard)
+	PlayerData.update(who, function(profile)
+		profile.guardWeight = if guard then 14 else 1
+	end)
+end
+
+test("between shifts: alone the gate is yours, with others you see your chance", function()
 	waitPhase("Intermission")
 	truthy(gui("Roles").Enabled)
-	press(withText(gui("Roles"), t("ui.guard")))
-	equal(player:GetAttribute("Wish"), "Guard")
-	shot("01-roles")
+	truthy(withText(gui("Roles"), "100%"))
+	truthy(withText(gui("Roles"), t("draw.alone")))
 	clean()
 end)
 
@@ -256,6 +262,11 @@ end)
 
 test("the briefing opens the orders", function()
 	waitPhase("Briefing")
+	truthy(gui("Roles").Enabled, "the draw first")
+	H.advance(4)
+	truthy(gui("Roles"):FindFirstChild("Guard", true), "the role is revealed")
+	H.advance(2)
+	equal(gui("Roles").Enabled, false)
 	truthy(gui("Orders").Enabled)
 	clean()
 end)
@@ -485,17 +496,100 @@ test("daily challenge from start to result", function()
 	clean()
 end)
 
-test("the traveler's side: mission, papers, question, goal", function()
-	local guard = H.join("Guard", 78)
-	H.fire(guard, "Ready")
-	H.advance(1)
-	H.fire(guard, "SetRole", "Guard")
-	H.fire(player, "SetRole", "Traveler")
+local crowd = {}
+
+test("the draw with five players: percentages, then the light, then your role", function()
+	for index, name in { "Mara_K", "teo2011", "Ilinca", "BlueRook" } do
+		local other = H.join(name, 80 + index)
+		H.fire(other, "Ready")
+		H.advance(1)
+		table.insert(crowd, other)
+		PlayerData.update(other, function(profile)
+			profile.guardWeight = ({ 5, 3.5, 1, 14 })[index]
+		end)
+	end
+	PlayerData.update(player, function(profile)
+		profile.guardWeight = 3
+	end)
+	waitPhase("Report")
+	waitPhase("Intermission")
+	truthy(gui("Roles").Enabled)
+	local mine
+	for _, row in H.last(player, "Odds").rows do
+		if row.id == player.UserId then
+			mine = row.chance
+		end
+	end
+	truthy(mine > 0 and mine < 100)
+	equal(gui("Roles"):FindFirstChild("Mine", true).Text, mine .. "%")
+	shot("19-odds")
+	-- one place each for two of the others, so that we travel
+	rig(player, false)
+	rig(crowd[1], true)
+	H.advance(0.5)
+	local picked
+	repeat
+		waitPhase("Briefing")
+		picked = false
+		for _, row in H.last(player, "Odds").rows do
+			picked = picked or (row.id == player.UserId and row.picked)
+		end
+		if picked then
+			waitPhase("Intermission")
+			rig(player, false)
+		end
+	until not picked
+	equal(withText(gui("Hud"), t("ui.BoothA")), nil, "nothing under the draw")
+	equal(gui("Traveler").Enabled, false)
+	shot("20-drawing")
+	H.advance(3)
+	truthy(gui("Roles"):FindFirstChild("Traveler", true), "a traveler this time")
+	shot("21-drawn")
+	H.advance(3)
+	equal(gui("Roles").Enabled, false)
+	equal(player:GetAttribute("Role"), "Traveler")
+	clean()
+end)
+
+local Travelers = system("Travelers")
+local MapRefs = system("MapRefs")
+local QuestRun = server.require(H.get("ServerScriptService/Server/Logic/QuestRun"))
+local Rng = server.require(H.get("ReplicatedStorage/Shared/Util/Rng"))
+
+local function setQuest(id)
+	local fresh = QuestRun.new(id, Rng.new(2), H.now())
+	local quest = Travelers.quest(player)
+	for key in table.clone(quest) do
+		quest[key] = nil
+	end
+	for key, value in fresh do
+		quest[key] = value
+	end
+end
+
+local function markers()
+	local count = 0
+	for _, item in player:FindFirstChildOfClass("PlayerGui"):GetChildren() do
+		if item.Name == "Goal" and item.Enabled then
+			count += 1
+		end
+	end
+	return count
+end
+
+test("the traveler's side: quest, papers, question, the way through the city", function()
 	waitPhase("Shift")
 	equal(player:GetAttribute("Role"), "Traveler")
 	truthy(gui("Traveler").Enabled)
+	local guard
+	for _, other in crowd do
+		if other:GetAttribute("Role") == "Guard" then
+			guard = other
+		end
+	end
 	H.fire(guard, "Operate", "BoothA")
 	H.advance(1)
+	truthy(string.find(gui("Hud"):FindFirstChild("Goal", true).Text, "%%"), "chance on the HUD")
 	shot("13-traveler")
 	press(withText(gui("Hud"), t("ui.BoothA")))
 	for _ = 1, 120 do
@@ -510,8 +604,9 @@ test("the traveler's side: mission, papers, question, goal", function()
 		H.advance(1.1)
 	end
 	equal(H.last(player, "Traveler").status, "Called")
+	equal(markers(), 1, "the window is marked")
 	shot("14-called")
-	H.teleport(player, system("MapRefs").stations()[1].window.Position)
+	H.teleport(player, MapRefs.stations()[1].window.Position)
 	H.advance(1)
 	H.fire(guard, "Ask", "stay")
 	H.advance(0.6)
@@ -520,24 +615,63 @@ test("the traveler's side: mission, papers, question, goal", function()
 	shot("15-question")
 	press(withText(question, Locale.value("days", truth)))
 	H.advance(0.5)
+	setQuest("postcards")
 	H.fire(guard, "Decide", "Approve")
 	H.advance(1)
 	equal(H.last(player, "Traveler").status, "Approved")
-	truthy(gui("Goal").Enabled, "the way is shown")
-	shot("16-approved")
+	equal(markers(), 3, "three sights")
 	-- the gate opens for a stamped traveler only
 	local gate = H.game:GetService("CollectionService"):GetTagged("Gate")[1]
 	equal(gate.CanCollide, false)
+	H.teleport(player, MapRefs.destination("square").Position)
+	H.advance(1.4)
+	truthy(gui("Traveler"):FindFirstChild("Hold", true).Visible, "the bar fills")
+	shot("16-quest")
+	H.advance(4)
+	equal(markers(), 2)
+	equal(gui("Traveler"):FindFirstChild("Hold", true).Visible, false)
+
+	setQuest("letters")
+	H.teleport(player, roblox.Vector3.new(0, 0, -60))
+	H.advance(1)
+	H.teleport(player, MapRefs.destination(Travelers.quest(player).open[1]).Position)
+	H.advance(3)
+	equal(markers(), 0, "a riddle has no marker")
+	shot("22-riddle")
+
+	setQuest("birthday")
+	H.teleport(player, MapRefs.destination("bakery").Position)
+	H.advance(3.4)
+	equal(markers(), 1)
+	shot("23-clock")
+	H.teleport(player, MapRefs.destination("home").Position)
+	H.advance(1)
+	equal(PlayerData.get(player).quests.birthday, 1)
+	equal(H.last(player, "Traveler").status, "Outside")
+	H.advance(0.5)
+	shot("24-done")
+	clean()
+end)
+
+test("the newspaper of a traveler shows quests and the next chance", function()
+	waitPhase("Report")
+	H.advance(1.2)
+	truthy(gui("Report").Enabled)
+	truthy(withText(gui("Report"), t("report.collection")))
+	truthy(withText(gui("Report"), t("report.chance")))
+	shot("25-report-traveler")
+	press(withText(gui("Report"), t("ui.close")))
 	clean()
 end)
 
 test("weapons: draw, fire, run dry, reload", function()
 	waitPhase("Intermission")
-	H.fire(player, "SetRole", "Guard")
-	waitPhase("Shift")
-	if player:GetAttribute("Role") ~= "Guard" then
-		return
+	for _, other in crowd do
+		H.leave(other)
 	end
+	H.advance(1)
+	waitPhase("Shift")
+	equal(player:GetAttribute("Role"), "Guard", "alone again")
 	system("Combat").give(player, { "Pistol" })
 	local tool = player:FindFirstChildOfClass("Backpack").Pistol
 	tool.Parent = player.Character

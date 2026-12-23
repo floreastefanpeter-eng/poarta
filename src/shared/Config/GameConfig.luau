@@ -17,6 +17,15 @@ return {
 	Roles = {
 		MaxGuards = 4,
 		PlayersPerGuard = 3, -- one guard for every 3 players
+		-- Weights in the draw for the next shift. A traveler collects them, a
+		-- guard starts over.
+		StartWeight = 2,
+		GuardWeight = 1, -- after a shift at the gate
+		ShiftWeight = 2, -- for a shift as a traveler
+		QuestWeight = 0.5, -- for every quest
+		BonusWeight = 0.5, -- if the bonus wish came true as well
+		MaxWeight = 14,
+		DrawSeconds = 5, -- how long the draw is shown
 	},
 
 	Queue = {
@@ -75,11 +84,15 @@ return {
 	Traveler = {
 		IllegalEntryGrace = 3, -- seconds inside the city without a stamp before the alarm
 		EscapeSeconds = 45, -- stay free this long after the alarm and it counts
-		CleanPay = 45,
-		SmugglerPay = 110,
-		SpyPay = 130,
-		RefugeePay = 60,
 		Xp = 25,
+		ReachRadius = 8,
+		WatchRadius = 38, -- a guard closer than this sees what you do
+		LateShare = 0.6, -- pay when the time ran out
+		LoudShare = 0.8, -- pay when the alarm is still on
+		FirstTimeShare = 0.5, -- extra for a quest never done before
+		BonusCash = 30,
+		BonusXp = 10,
+		SwiftSeconds = 80,
 	},
 
 	Events = {

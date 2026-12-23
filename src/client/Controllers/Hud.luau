@@ -122,9 +122,27 @@ local function drawPhase()
 	barrier.Visible = shift
 end
 
+local shownChance: number? = nil
+
+-- The one thing worth working for: the guard's goal, the traveler's chance.
 local function drawGoal()
 	local goal = Store.goal
 	local phase = Store.phase
+	if Store.role() == "Traveler" then
+		local chance = Store.chance()
+		local before = shownChance
+		shownChance = chance
+		goalLabel.Visible = chance ~= nil and phase ~= nil and phase.phase == "Shift"
+		if chance then
+			goalLabel.Text = Locale.f("draw.hud", { n = chance })
+			goalLabel.TextColor3 = Color.text
+			if before and chance > before then
+				goalLabel.TextColor3 = Color.goodText
+				Kit.tween(goalLabel, 2, { TextColor3 = Color.text })
+			end
+		end
+		return
+	end
 	goalLabel.Visible = goal ~= nil and phase ~= nil and phase.phase == "Shift"
 	if goal then
 		goalLabel.Text = if goal.done
@@ -212,7 +230,10 @@ local function drawPosts()
 	if not phase or not folder or Store.case ~= nil then
 		return
 	end
-	local guard = role == "Guard" and Store.station() == nil and (phase.phase == "Shift" or phase.phase == "Briefing")
+	local guard = role == "Guard"
+		and Store.station() == nil
+		and not Store.drawing()
+		and (phase.phase == "Shift" or phase.phase == "Briefing")
 	local line = role == "Traveler"
 		and phase.phase == "Shift"
 		and traveler ~= nil
@@ -327,6 +348,9 @@ end
 
 -- Big words across the screen for a new phase or an alarm.
 function Hud.banner(text: string, color: Color3?)
+	if Store.phase and Store.phase.phase == "Report" then
+		return -- it is in the newspaper already
+	end
 	if Store.case then
 		-- somebody is standing at the window: keep the view clear
 		Hud.notice(text, "bad")
@@ -531,7 +555,7 @@ local function placeNotices()
 	notices.AnchorPoint = Vector2.new(if side then 1 else 0.5, 0)
 	notices.Position = if side then UDim2.new(1, -14, 0, 80) else UDim2.new(0.5, 0, 0, 56)
 	notices.Size = UDim2.fromOffset(if side then 330 else 400, 200)
-	low.Visible = not side and Store.phase ~= nil and Store.phase.phase ~= "Intermission"
+	low.Visible = not side and not Store.drawing()
 	city.Visible = not side or Store.case == nil
 end
 
@@ -561,7 +585,7 @@ function Hud.start()
 		drawProfile()
 		drawMenu()
 	end)
-	Store.on({ "goal", "phase" }, function()
+	Store.on({ "goal", "phase", "odds", "role" }, function()
 		drawGoal()
 		placeNotices()
 	end)
@@ -571,14 +595,25 @@ function Hud.start()
 		drawPhase()
 		drawPosts()
 		local phase = Store.phase
+		if phase and phase.phase == "Report" then
+			banner.Text = ""
+		end
 		if phase and phase.phase == "Briefing" then
-			Hud.banner(
-				Locale.f("ui.day", { n = phase.day }) .. (if phase.night then "  ·  " .. Locale.t("ui.night") else ""),
-				Color.amber
-			)
-			if Store.role() == "Guard" then
-				Inspect.toggleOrders(true)
-			end
+			-- first the draw (see Menus), then the day
+			task.delay(GameConfig.Roles.DrawSeconds + 0.5, function()
+				if Store.phase ~= phase then
+					return
+				end
+				drawPosts()
+				Hud.banner(
+					Locale.f("ui.day", { n = phase.day })
+						.. (if phase.night then "  ·  " .. Locale.t("ui.night") else ""),
+					Color.amber
+				)
+				if Store.role() == "Guard" then
+					Inspect.toggleOrders(true)
+				end
+			end)
 		elseif phase and phase.phase == "Shift" then
 			Inspect.toggleOrders(false)
 			Sounds.play("next")

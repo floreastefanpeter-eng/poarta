@@ -1,5 +1,5 @@
 --!strict
--- Screens between the action: choosing a side, the equipment shop, the
+-- Screens between the action: the draw of the guards, the equipment shop, the
 -- newspaper after the shift, and the daily challenge.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -7,9 +7,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Calendar = require(Shared.Util.Calendar)
+local GameConfig = require(Shared.Config.GameConfig)
 local Locale = require(Shared.Locale)
 local Net = require(Shared.Net)
 local Progression = require(Shared.Config.Progression)
+local Quests = require(Shared.Config.Quests)
 local Types = require(Shared.Types)
 local Kit = require(script.Parent.Parent.UI.Kit)
 local Portrait = require(script.Parent.Parent.UI.Portrait)
@@ -25,103 +27,262 @@ local Menus = {}
 
 local player = Players.LocalPlayer
 
--- ── Choosing a side ─────────────────────────────────────────────────────────
+-- ── The draw ────────────────────────────────────────────────────────────────
+-- Between shifts: everybody's chance to be a guard. Then a light runs over the
+-- names and stops at the ones who got the job.
 
 local roleGui: ScreenGui
 local roleRoot: Frame
 
-local ROLES: { { id: string, key: string, look: Types.Appearance } } = {
-	{
-		id = "Guard",
-		key = "ui.guard",
-		look = {
-			skin = 2,
-			hair = "Short",
-			hairColor = 1,
-			beard = "None",
-			glasses = false,
-			hat = "Cap",
-			jacket = 1,
-			pants = 1,
-			shoes = 1,
-			backpack = false,
-		},
+local LOOKS: { [string]: Types.Appearance } = {
+	Guard = {
+		skin = 2,
+		hair = "Short",
+		hairColor = 1,
+		beard = "None",
+		glasses = false,
+		hat = "Cap",
+		jacket = 1,
+		pants = 1,
+		shoes = 1,
+		backpack = false,
 	},
-	{
-		id = "Traveler",
-		key = "ui.traveler",
-		look = {
-			skin = 3,
-			hair = "Side",
-			hairColor = 2,
-			beard = "Full",
-			glasses = true,
-			hat = "Beanie",
-			jacket = 4,
-			pants = 1,
-			shoes = 1,
-			backpack = true,
-		},
+	Traveler = {
+		skin = 3,
+		hair = "Side",
+		hairColor = 2,
+		beard = "Full",
+		glasses = true,
+		hat = "Beanie",
+		jacket = 4,
+		pants = 1,
+		shoes = 1,
+		backpack = true,
 	},
 }
+local ROWS = 6
+local drawToken = 0
+local drawnPhase: Store.Phase? = nil
 
-local function drawRoles()
-	Kit.clear(roleRoot)
-	local phase = Store.phase
-	local daily = Store.daily ~= nil and Store.daily.stage ~= "Closed" and Store.daily.stage ~= "Board"
-	roleGui.Enabled = phase ~= nil and phase.phase == "Intermission" and not daily
-	if not roleGui.Enabled then
+local function oddsRow(parent: Instance, order: number, row: any): Frame
+	local mine = row.id == player.UserId
+	local frame: Frame = new("Frame", {
+		Name = "Row",
+		Size = UDim2.new(1, 0, 0, 28),
+		BackgroundColor3 = Color.amber,
+		BackgroundTransparency = 1,
+		LayoutOrder = order,
+		Parent = parent,
+	}, { Kit.corner(4) })
+	local font = if mine then Kit.Font.bold else Kit.Font.body
+	Kit.label(row.name, 17, {
+		Name = "Player",
+		Position = UDim2.fromOffset(10, 0),
+		Size = UDim2.new(0.5, -10, 1, 0),
+		FontFace = font,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Parent = frame,
+	})
+	new("Frame", {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(0.5, -64, 0, 8),
+		BackgroundColor3 = Color.line,
+		Parent = frame,
+	}, {
+		Kit.corner(4),
+		new("Frame", {
+			Size = UDim2.fromScale(math.max(0.03, row.chance / 100), 1),
+			BackgroundColor3 = if mine then Color.amber else Color.muted,
+		}, { Kit.corner(4) }),
+	})
+	Kit.label(row.chance .. "%", 17, {
+		Name = "Chance",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -10, 0, 0),
+		Size = UDim2.new(0, 46, 1, 0),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		FontFace = font,
+		Parent = frame,
+	})
+	return frame
+end
+
+-- The rows that fit: the drawn guards, yourself, then the best chances.
+local function visibleRows(odds: Store.Odds): { any }
+	local list = table.clone(odds.rows)
+	local function score(row: any): number
+		return (if row.picked then 1000 else 0) + (if row.id == player.UserId then 500 else 0) + row.chance
+	end
+	table.sort(list, function(a: any, b: any)
+		return score(a) > score(b)
+	end)
+	local shown = table.move(list, 1, math.min(ROWS, #list), 1, {})
+	table.sort(shown, function(a: any, b: any)
+		return if a.chance == b.chance then a.id < b.id else a.chance > b.chance
+	end)
+	return shown
+end
+
+local function light(row: Frame, on: boolean)
+	row.BackgroundTransparency = if on then 0 else 1
+	for _, name in { "Player", "Chance" } do
+		(row:FindFirstChild(name) :: TextLabel).TextColor3 = if on then Color.ink else Color.text
+	end
+end
+
+-- Left side: a big number while waiting, the face of your role afterwards.
+local function drawMine(parent: Frame, odds: Store.Odds, role: string?)
+	Kit.clear(parent)
+	if role then
+		local key = if role == "Guard" then "draw.guard" else "draw.traveler"
+		local guard = role == "Guard"
+		local ink = if guard then Color.ink else Color.text
+		local card = new("Frame", {
+			Name = role,
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = if guard then Color.amber else Color.panel,
+			ClipsDescendants = true,
+			Parent = parent,
+		}, { Kit.corner(8) })
+		Portrait.new(LOOKS[role], {
+			AnchorPoint = Vector2.new(1, 1),
+			Position = UDim2.new(1, -2, 1, 0),
+			Size = UDim2.fromOffset(130, 158),
+			BackgroundTransparency = 1,
+			Parent = card,
+		}, { angle = -14 })
+		Kit.label(Locale.t(key), 32, {
+			Position = UDim2.fromOffset(18, 14),
+			Size = UDim2.new(1, -36, 0, 40),
+			FontFace = Kit.Font.title,
+			TextColor3 = ink,
+			Parent = card,
+		})
+		Kit.paragraph(Locale.t(key .. ".desc"), 17, {
+			Position = UDim2.fromOffset(18, 60),
+			Size = UDim2.new(1, -150, 0, 0),
+			TextColor3 = ink,
+			Parent = card,
+		})
 		return
 	end
-	Kit.scrim(roleRoot, "Bottom", 330, 0.8)
+	local chance = Store.chance()
+	Kit.label((chance or 100) .. "%", 84, {
+		Name = "Mine",
+		Size = UDim2.new(1, 0, 0, 96),
+		FontFace = Kit.Font.title,
+		TextColor3 = Color.amber,
+		Parent = parent,
+	})
+	Kit.label(Locale.t("draw.mine"), 19, {
+		Position = UDim2.fromOffset(2, 94),
+		Size = UDim2.new(1, 0, 0, 26),
+		FontFace = Kit.Font.bold,
+		Parent = parent,
+	})
+	Kit.label(Locale.t(if chance then "draw.up" else "draw.alone"), 16, {
+		Position = UDim2.fromOffset(2, 128),
+		TextColor3 = if chance then Color.goodText else Color.text,
+		Parent = parent,
+	})
+	if chance then
+		Kit.label(Locale.t("draw.down"), 16, {
+			Position = UDim2.fromOffset(2, 150),
+			TextColor3 = Color.badText,
+			Parent = parent,
+		})
+	end
+end
+
+local function drawRoles()
+	local phase = Store.phase
+	local odds = Store.odds
+	local daily = Store.daily ~= nil and Store.daily.stage ~= "Closed" and Store.daily.stage ~= "Board"
+	local waiting = phase ~= nil and phase.phase == "Intermission"
+	local drawing = phase ~= nil and phase.phase == "Briefing" and odds ~= nil and odds.drawn
+	if phase and phase.phase == "Briefing" and drawnPhase == phase then
+		return -- already running or over
+	end
+	drawnPhase = if drawing then phase else nil
+	drawToken += 1
+	local token = drawToken
+	Kit.clear(roleRoot)
+	roleGui.Enabled = odds ~= nil and (waiting or drawing) and not daily
+	if not roleGui.Enabled or not odds then
+		return
+	end
+	Kit.scrim(roleRoot, "Bottom", 340, 0.88)
+	local alone = #odds.rows <= 1
 	local holder = new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -28),
-		Size = UDim2.fromOffset(680, 226),
+		Position = UDim2.new(0.5, 0, 1, -26),
+		Size = UDim2.fromOffset(760, 226),
 		BackgroundTransparency = 1,
 		Parent = roleRoot,
 	})
-	Kit.label(Locale.t("ui.chooseRole"), 30, {
-		Size = UDim2.new(1, 0, 0, 40),
+	Kit.label(Locale.t("draw.title"), 28, {
+		Size = UDim2.new(1, 0, 0, 38),
 		FontFace = Kit.Font.title,
-		TextXAlignment = Enum.TextXAlignment.Center,
 		Parent = holder,
 	})
-	local wish = player:GetAttribute("Wish")
-	for index, entry in ROLES do
-		local chosen = wish == entry.id
-		-- the choice is made with the face, not with the text
-		local button = Kit.button("", {
-			Name = entry.id,
-			Position = UDim2.new((index - 1) * 0.5, if index == 1 then 0 else 7, 0, 52),
-			Size = UDim2.new(0.5, -7, 0, 174),
-			ClipsDescendants = true,
-			Parent = holder,
-		}, { color = if chosen then Color.amber else Color.panel, radius = 8 }, function()
-			Net.fire("SetRole", entry.id)
-		end)
-		local ink = if chosen then Color.ink else Color.text
-		Portrait.new(entry.look, {
-			AnchorPoint = Vector2.new(1, 1),
-			Position = UDim2.new(1, -4, 1, 0),
-			Size = UDim2.fromOffset(134, 162),
-			BackgroundTransparency = 1,
-			Parent = button,
-		}, { angle = if index == 1 then -14 else 14 })
-		Kit.label(Locale.t(entry.key), 36, {
-			Position = UDim2.fromOffset(20, 16),
-			Size = UDim2.new(1, -150, 0, 46),
-			FontFace = Kit.Font.title,
-			TextColor3 = ink,
-			Parent = button,
-		})
-		Kit.paragraph(Locale.t(entry.key .. ".desc"), 17, {
-			Position = UDim2.fromOffset(20, 66),
-			Size = UDim2.new(1, -156, 0, 0),
-			TextColor3 = ink,
-			Parent = button,
-		})
+	local left: Frame = new("Frame", {
+		Position = UDim2.fromOffset(0, 48),
+		Size = UDim2.fromOffset(360, 178),
+		BackgroundTransparency = 1,
+		Parent = holder,
+	})
+	drawMine(left, odds, nil)
+	local right = new("Frame", {
+		Name = "Odds",
+		Position = UDim2.fromOffset(390, 48),
+		Size = UDim2.fromOffset(370, 178),
+		BackgroundTransparency = 1,
+		Visible = not alone,
+		Parent = holder,
+	}, { Kit.list(2) })
+	local rows = visibleRows(odds)
+	local frames = {}
+	for index, row in rows do
+		frames[index] = oddsRow(right, index, row)
 	end
+	if not drawing then
+		return
+	end
+
+	local mine = "Traveler"
+	for _, row in odds.rows do
+		if row.id == player.UserId and row.picked then
+			mine = "Guard"
+		end
+	end
+	task.spawn(function()
+		-- the light slows down before it stops
+		if not alone then
+			local started = os.clock()
+			local index = 0
+			while os.clock() - started < 2.4 do
+				index = index % #frames + 1
+				for other, frame in frames do
+					light(frame, other == index)
+				end
+				Sounds.play("click")
+				task.wait(0.07 + 0.09 * (os.clock() - started))
+				if token ~= drawToken then
+					return
+				end
+			end
+		end
+		for index, row in rows do
+			light(frames[index], row.picked)
+		end
+		drawMine(left, odds, mine)
+		Sounds.play(if mine == "Guard" then "win" else "stamp")
+		task.wait(GameConfig.Roles.DrawSeconds - 2.4)
+		if token == drawToken then
+			roleGui.Enabled = false
+		end
+	end)
 end
 
 -- ── Shop ────────────────────────────────────────────────────────────────────
@@ -357,9 +518,21 @@ local function drawReport(report: Types.ShiftReport)
 		end
 	else
 		entry("report.missions", tostring(report.missionsDone), Color.good)
+		local known = 0
+		local profile = Store.profile
+		if profile then
+			for _ in profile.quests do
+				known += 1
+			end
+		end
+		entry("report.collection", `{known} / {Quests.Count}`)
 	end
 	entry("report.pay", Locale.number(report.cash) .. " ¤")
 	entry("XP", "+" .. report.xp)
+	local chance = Store.chance()
+	if chance then
+		entry("report.chance", chance .. "%")
+	end
 	if report.caughtBribes then
 		Kit.paragraph(Locale.t("report.audit"), 15, { TextColor3 = Color.bad, LayoutOrder = 40, Parent = right })
 	end
@@ -594,13 +767,14 @@ function Menus.start()
 			Net.fire("Daily", "Board")
 		end
 	end
-	Store.on({ "phase", "daily" }, drawRoles)
-	player:GetAttributeChangedSignal("Wish"):Connect(drawRoles)
+	Store.on({ "phase", "daily", "odds" }, drawRoles)
 	Store.on({ "profile" }, drawShop)
 	Store.on({ "daily" }, drawDaily)
 	Store.on({ "phase" }, function()
 		local phase = Store.phase
-		if phase and phase.phase == "Briefing" then
+		if phase and phase.phase == "Intermission" then
+			reportGui.Enabled = false -- make room for the draw
+		elseif phase and phase.phase == "Briefing" then
 			reportGui.Enabled = false
 			shopGui.Enabled = false
 		end

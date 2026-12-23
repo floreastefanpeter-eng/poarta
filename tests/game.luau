@@ -20,7 +20,10 @@ end
 local State, Stations, Travelers = system("State"), system("Stations"), system("Travelers")
 local PlayerData, Duty, Events, Combat = system("PlayerData"), system("Duty"), system("Events"), system("Combat")
 local Evaluator = logic("Evaluator")
-local GameConfig = server.require(H.get("ReplicatedStorage/Shared/Config/GameConfig"))
+local function shared(name)
+	return server.require(H.get("ReplicatedStorage/Shared/" .. name))
+end
+local GameConfig = shared("Config/GameConfig")
 local MapRefs = system("MapRefs")
 
 local function clean(what)
@@ -46,6 +49,27 @@ local function waitPhase(phase)
 		return State.phase == phase
 	end, 700, "phase " .. phase)
 	H.advance(1)
+end
+
+-- Walks a traveler through the rest of the quest.
+local function playQuest(player)
+	local done = PlayerData.get(player).stats.missions
+	for _ = 1, 80 do
+		local quest = Travelers.quest(player)
+		if PlayerData.get(player).stats.missions > done or not quest then
+			return
+		end
+		H.teleport(player, MapRefs.destination(quest.holdPlace or quest.open[1]).Position)
+		H.advance(1)
+	end
+	error("quest " .. Travelers.quest(player).id .. " cannot be finished", 2)
+end
+
+-- Makes `player` a guard or a traveler for the next shift, through the draw.
+local function rig(player, guard)
+	PlayerData.update(player, function(profile)
+		profile.guardWeight = if guard then 14 else 1
+	end)
 end
 
 -- Plays the open case of `guard`. `skill`: chance to choose the right verdict.
@@ -91,7 +115,20 @@ test("the map fulfils its contract", function()
 		truthy(#station.queue >= 4, station.id)
 		truthy(station.folder:FindFirstChild("Camera"), "camera of " .. station.id)
 	end
-	for _, id in { "bakery", "clinic", "workshop", "safehouse", "warehouse", "powerstation", "townhall" } do
+	for _, id in
+		{
+			"bakery",
+			"clinic",
+			"workshop",
+			"safehouse",
+			"warehouse",
+			"powerstation",
+			"townhall",
+			"square",
+			"home",
+			"terminal",
+		}
+	do
 		truthy(MapRefs.inZone("City", MapRefs.destination(id).Position), id .. " lies in the city")
 	end
 	for _, prefix in { "TravelerSpawn", "GuardSpawn", "Cell" } do
@@ -262,8 +299,11 @@ test("let in: stamp, walk to the goal, pay", function()
 	equal(H.last(bogdan, "Traveler").status, "Approved")
 	equal(bogdan:GetAttribute("Stamped"), true)
 	local before = PlayerData.get(bogdan).cash
-	H.teleport(bogdan, H.last(bogdan, "Traveler").mission.position)
-	H.advance(2)
+	local weight = PlayerData.get(bogdan).guardWeight
+	local id = Travelers.quest(bogdan).id
+	playQuest(bogdan)
+	equal(PlayerData.get(bogdan).quests[id], 1, "remembered")
+	truthy(PlayerData.get(bogdan).guardWeight > weight, "closer to the gate")
 	truthy(PlayerData.get(bogdan).cash > before, "paid")
 	equal(PlayerData.get(bogdan).stats.missions, 1)
 	equal(H.last(bogdan, "Traveler").status, "Outside", "a new identity")
@@ -391,17 +431,76 @@ test("a raider can be shot", function()
 	clean()
 end)
 
-test("roles: wishes count, the last guard cannot leave, guards rotate", function()
+test("the draw: shown to everybody, guards start over, travelers climb", function()
+	waitPhase("Intermission")
+	local function chanceOf(player)
+		for _, row in H.last(player, "Odds").rows do
+			if row.id == player.UserId then
+				return row.chance
+			end
+		end
+	end
+	rig(anna, false)
+	rig(bogdan, false)
+	waitPhase("Briefing")
+	local odds = H.last(anna, "Odds")
+	equal(#odds.rows, 2)
+	equal(odds.drawn, true)
+	equal(odds.rows[1].chance, 50, "same weight, same chance")
+	truthy(odds.rows[1].picked ~= odds.rows[2].picked, "one guard for two players")
+	waitPhase("Shift")
 	local guard = if anna:GetAttribute("Role") == "Guard" then anna else bogdan
 	local other = if guard == anna then bogdan else anna
-	H.fire(guard, "SetRole", "Traveler")
+	equal(other:GetAttribute("Role"), "Traveler")
+	equal(PlayerData.get(guard).guardWeight, GameConfig.Roles.GuardWeight, "starts over")
+	H.fire(other, "JoinQueue", "BoothA") -- closed, so this does not count
 	H.advance(1)
-	equal(guard:GetAttribute("Role"), "Guard", "somebody has to stay")
-	H.fire(other, "SetRole", "Guard")
+	local before = chanceOf(other)
+	H.fire(guard, "Operate", "BoothA")
+	H.advance(1)
+	H.fire(other, "JoinQueue", "BoothA")
+	H.advance(1)
+	truthy(chanceOf(other) > before, "taking part raises the chance")
+	truthy(chanceOf(other) > chanceOf(guard))
+	equal(chanceOf(other) + chanceOf(guard), 100)
+	waitPhase("Report")
+	equal(PlayerData.get(other).guardWeight, 1 + GameConfig.Roles.ShiftWeight, "kept for the next draw")
 	waitPhase("Intermission")
+	rig(other, true)
+	-- a client cannot ask for a role any more
+	equal(H.game:GetService("ReplicatedStorage").Remotes:FindFirstChild("SetRole"), nil)
 	waitPhase("Shift")
-	equal(other:GetAttribute("Role"), "Guard", "wish granted")
-	equal(guard:GetAttribute("Role"), "Traveler")
+	clean()
+end)
+
+test("a quest with a watching guard, a parcel and a clock", function()
+	local guard = if anna:GetAttribute("Role") == "Guard" then anna else bogdan
+	local other = if guard == anna then bogdan else anna
+	local QuestRun = logic("QuestRun")
+	local quest = Travelers.quest(other)
+	local fresh = QuestRun.new("deliveries", shared("Util/Rng").new(1), H.now())
+	for key, value in fresh do
+		quest[key] = value
+	end
+	H.fire(guard, "Operate", "BoothA")
+	H.advance(1)
+	-- over the wall and away: the alarm runs, the quest does too
+	H.teleport(other, MapRefs.destination("bakery").Position)
+	H.advance(7)
+	equal(H.last(other, "Traveler").status, "Wanted")
+	truthy(other.Character:FindFirstChild("Carried"), "the bread is in his arms")
+	local mission = H.last(other, "Traveler").mission
+	equal(mission.step, 2)
+	equal(#mission.points, 3)
+	truthy(mission.deadline, "the clock runs")
+	truthy(mission.bonus.id == "swift" or mission.bonus.state == "lost", "the alarm costs the bonus")
+	H.teleport(other, MapRefs.destination("home").Position)
+	H.advance(1)
+	equal(H.last(other, "Traveler").mission.left, 2)
+	H.advance(80)
+	truthy(Travelers.quest(other).late, "too late")
+	playQuest(other)
+	equal(other.Character:FindFirstChild("Carried"), nil)
 	clean()
 end)
 
@@ -523,6 +622,9 @@ test("eight players for two hours: nothing breaks, nobody gets stuck", function(
 	end
 	local started = H.now()
 	local judged, shifts, missions = 0, 0, 0
+	system("Travelers").QuestDone:connect(function()
+		missions += 1
+	end)
 	local lastPhase = State.phase
 	while H.now() - started < 7200 do
 		if State.phase ~= lastPhase then
@@ -561,8 +663,11 @@ test("eight players for two hours: nothing breaks, nobody gets stuck", function(
 						elseif state.status == "Inspected" then
 							H.fire(player, "AnswerQuestion", math.random(1, 3))
 						elseif state.status == "Approved" or state.status == "Wanted" then
-							H.teleport(player, state.mission.position)
-							missions += 1
+							local quest = Travelers.quest(player)
+							local place = quest and (quest.holdPlace or quest.open[1])
+							if place then
+								H.teleport(player, MapRefs.destination(place).Position)
+							end
 						end
 					end
 				end

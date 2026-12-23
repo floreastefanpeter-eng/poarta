@@ -35,6 +35,8 @@ export type Profile = {
 	day: number, -- how many guard shifts were finished, drives difficulty
 	daily: { day: number, points: number },
 	tutorialDone: boolean,
+	guardWeight: number, -- see Roles
+	quests: { [string]: number }, -- how often each one was finished
 }
 
 type Record = { profile: Profile, dirty: boolean, persistent: boolean }
@@ -55,6 +57,8 @@ local DEFAULT: Profile = {
 	day = 0,
 	daily = { day = 0, points = 0 },
 	tutorialDone = false,
+	guardWeight = GameConfig.Roles.StartWeight,
+	quests = {},
 }
 
 -- [n] turns a version n profile into version n + 1.
@@ -216,6 +220,7 @@ function PlayerData.sync(player: Player)
 		day = profile.day,
 		daily = profile.daily,
 		tutorialDone = profile.tutorialDone,
+		quests = profile.quests,
 	})
 	player:SetAttribute("Rank", Progression.rankFor(profile.xp))
 end

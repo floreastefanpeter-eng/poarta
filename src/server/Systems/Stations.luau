@@ -218,7 +218,7 @@ local function decide(station: Station, entry: Entry, verdict: Types.Verdict)
 	if entry.kind == "Player" then
 		local player = entry.player
 		if player then
-			Stations.PlayerJudged:fire(player, verdict, operator)
+			Stations.PlayerJudged:fire(player, verdict, session.searched)
 		end
 	elseif verdict == "Approve" then
 		station.refs.folder:SetAttribute("GateOpen", true)

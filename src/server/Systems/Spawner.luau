@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Appearance = require(Shared.Appearance)
+local Quests = require(Shared.Config.Quests)
 local Types = require(Shared.Types)
 local MapRefs = require(script.Parent.MapRefs)
 local PlayerData = require(script.Parent.PlayerData)
@@ -43,7 +44,7 @@ local function attach(
 	offset: CFrame,
 	color: Color3,
 	material: Enum.Material
-)
+): Part
 	local part = Instance.new("Part")
 	part.Name = "Gear"
 	part.Size = size
@@ -59,6 +60,7 @@ local function attach(
 	weld.Part1 = part
 	weld.Parent = part
 	part.Parent = character
+	return part
 end
 
 -- Keeps the player's own head and hair, replaces the clothes with a uniform.
@@ -184,6 +186,31 @@ function Spawner.traveler(player: Player, look: Types.Appearance)
 	end
 	local spots = MapRefs.points("TravelerSpawn")
 	place(character, spots[random:NextInteger(1, #spots)])
+end
+
+-- What the player carries, for everybody to see. nil takes it away.
+function Spawner.carry(player: Player, id: string?)
+	local character = player.Character
+	if not character then
+		return
+	end
+	local old = character:FindFirstChild("Carried")
+	if old then
+		old:Destroy()
+	end
+	local spec = if id then Quests.Props[id] else nil
+	local torso = character:FindFirstChild("UpperTorso") :: BasePart?
+	if spec and torso then
+		local part = attach(
+			character,
+			torso,
+			spec.size,
+			CFrame.new(0, -0.2, -torso.Size.Z / 2 - spec.size.Z / 2 - 0.1),
+			spec.color,
+			(Enum.Material :: any)[spec.material]
+		)
+		part.Name = "Carried"
+	end
 end
 
 function Spawner.teleport(player: Player, at: CFrame)

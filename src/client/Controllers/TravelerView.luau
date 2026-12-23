@@ -1,12 +1,13 @@
 --!strict
--- What a player traveler sees: the secret mission, the papers to memorise,
--- the questions at the window, and the way to the goal.
+-- What a player traveler sees: the quest, the papers to memorise, the
+-- questions at the window, and the way through the city.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameConfig = require(Shared.Config.GameConfig)
 local Locale = require(Shared.Locale)
 local Net = require(Shared.Net)
 local Types = require(Shared.Types)
@@ -26,11 +27,11 @@ local statusLabel: TextLabel
 local papersButton: TextButton
 local papers: ScrollingFrame
 local question: Frame
-local marker: BillboardGui
-local markerLabel: TextLabel
-local markerPart: Part
+local alarmLabel: TextLabel
+local holdBar: Frame
+local markers: { { part: Part, gui: BillboardGui, label: TextLabel } } = {}
 local papersOpen = true
-local shownRun: any = nil
+local shownName: Types.FieldValue? = nil
 
 local ANSWER_FORMATS = {
 	purpose = "purpose",
@@ -61,9 +62,17 @@ function TravelerView.problemText(problem: Types.Problem): string
 	})
 end
 
+local function questText(mission: Store.Mission): string
+	local riddle = mission.riddle
+	if riddle then
+		return "“" .. Locale.t("riddle." .. riddle) .. "”"
+	end
+	return Locale.f(`quest.{mission.id}.{mission.step}`, { n = mission.left })
+end
+
 local function statusText(state: Store.TravelerState): string
-	local place = Locale.t("destination." .. state.mission.destination)
-	local left = if state.untilTime then math.max(0, math.ceil(state.untilTime - workspace:GetServerTimeNow())) else 0
+	local now = workspace:GetServerTimeNow()
+	local left = if state.untilTime then math.max(0, math.ceil(state.untilTime - now)) else 0
 	local phase = Store.phase
 	if not phase or phase.phase ~= "Shift" then
 		return Locale.t("status.Waiting")
@@ -71,75 +80,118 @@ local function statusText(state: Store.TravelerState): string
 		return Locale.f("status.NewPapers", { n = left })
 	elseif state.status == "Cell" then
 		return Locale.f("status.Cell", { n = left })
+	elseif state.status == "Approved" or state.status == "Wanted" then
+		local deadline = state.mission.deadline
+		local text = questText(state.mission)
+		return if deadline then `{text}  ·  {math.max(0, math.ceil(deadline - now))} s` else text
 	end
-	return Locale.f("status." .. state.status, { n = state.queuePosition, place = place })
+	return Locale.f("status." .. state.status, { n = state.queuePosition })
 end
 
--- The mission is a note in your pocket: who you are, where to, and what could
--- give you away. In line it folds down to the first two lines.
-local function drawCard(state: Store.TravelerState, folded: boolean)
+local function bonusText(mission: Store.Mission): string
+	local bonus = mission.bonus
+	local mark = if bonus.state == "won" then "✓ " elseif bonus.state == "lost" then "✕ " else ""
+	return mark .. Locale.f("bonus." .. bonus.id, { n = GameConfig.Traveler.SwiftSeconds })
+end
+
+-- The quest is a note in your pocket: why you came, what could give you away
+-- and what it pays. In the city it folds down to how far you got.
+local function drawCard(state: Store.TravelerState)
 	Kit.clear(card)
 	local mission = state.mission
-	local ink = Color.paperInk
-	Kit.label(Locale.t("mission." .. mission.id .. ".title"), 28, {
-		FontFace = Kit.Font.title,
-		TextColor3 = ink,
-		LayoutOrder = 1,
-		Parent = card,
-	})
-	Kit.label(`{Locale.f("mission.goal", { place = Locale.t("destination." .. mission.destination) })}`, 17, {
-		FontFace = Kit.Font.bold,
-		TextColor3 = ink,
-		LayoutOrder = 2,
-		Parent = card,
-	})
-	if folded then
-		return
+	local order = 0
+	local function line(text: string, size: number, color: Color3, font: Font?)
+		order += 1
+		Kit.paragraph(text, size, {
+			TextColor3 = color,
+			FontFace = font or Kit.Font.body,
+			LayoutOrder = order,
+			Parent = card,
+		})
 	end
-	Kit.paragraph(
-		Locale.t("mission." .. mission.id .. ".brief", {
-			contraband = { format = "contraband", value = state.contraband or "" },
-		}),
-		17,
-		{ TextColor3 = ink, LayoutOrder = 3, Parent = card }
+	local inCity = state.status == "Approved" or state.status == "Wanted"
+	local kind = Locale.t("mission." .. mission.kind .. ".title")
+	line(
+		if inCity then Locale.f("mission.step", { i = mission.step, n = mission.steps }) else kind,
+		15,
+		Color.paperMuted,
+		Kit.Font.bold
 	)
-	for index, problem in state.problems do
-		if index <= 2 then
-			Kit.paragraph(TravelerView.problemText(problem), 17, {
-				TextColor3 = Color.bad,
-				FontFace = Kit.Font.bold,
-				LayoutOrder = 3 + index,
-				Parent = card,
-			})
+	line(Locale.t(`quest.{mission.id}.title`), 28, Color.paperInk, Kit.Font.title)
+	if state.status == "Outside" then
+		line(Locale.t(`quest.{mission.id}.brief`), 17, Color.paperInk)
+		for index, problem in state.problems do
+			if index <= 2 then
+				local text = if problem.code == "contraband"
+					then Locale.t(
+						"mission.hiding",
+						{ item = { format = "contraband", value = state.contraband or "" } }
+					)
+					else TravelerView.problemText(problem)
+				line(text, 17, Color.bad, Kit.Font.bold)
+			end
+		end
+		if #state.problems == 0 then
+			line(Locale.t("mission.clean"), 17, Color.good, Kit.Font.bold)
 		end
 	end
-	if mission.id ~= "clean" then
-		Kit.paragraph(Locale.t("mission.tip"), 15, { TextColor3 = Color.paperMuted, LayoutOrder = 20, Parent = card })
+	local bonusColor = if mission.bonus.state == "won"
+		then Color.good
+		elseif mission.bonus.state == "lost" then Color.bad
+		else Color.paperMuted
+	line(Locale.f("mission.bonus", { text = bonusText(mission) }), 16, bonusColor)
+	if state.status == "Outside" then
+		local pay = Locale.t("mission.pay", { cash = { format = "cash", value = mission.pay } })
+		if mission.new then
+			local extra = math.floor(mission.pay * GameConfig.Traveler.FirstTimeShare)
+			pay ..= ", " .. Locale.t("mission.first", { cash = { format = "cash", value = extra } })
+		end
+		line(pay, 17, Color.good, Kit.Font.bold)
+		if mission.kind ~= "clean" then
+			line(Locale.t("mission.tip"), 15, Color.paperMuted)
+		end
 	end
-	Kit.label(Locale.t("mission.pay", { cash = { format = "cash", value = mission.pay } }), 17, {
-		TextColor3 = Color.good,
-		FontFace = Kit.Font.bold,
-		LayoutOrder = 21,
-		Parent = card,
-	})
+end
+
+-- Standing at the right place long enough: a bar fills above the text.
+local function drawHold(mission: Store.Mission?)
+	local hold = mission and mission.hold
+	holdBar.Visible = hold ~= nil
+	if hold then
+		local done = math.clamp((workspace:GetServerTimeNow() - hold.from) / hold.seconds, 0, 1)
+		local fill = holdBar:FindFirstChild("Fill") :: Frame
+		fill.Size = UDim2.fromScale(done, 1)
+		Kit.tween(fill, hold.seconds * (1 - done), { Size = UDim2.fromScale(1, 1) }, Enum.EasingStyle.Linear)
+	end
+end
+
+local function placeMarkers(points: { Vector3 })
+	for index, item in markers do
+		local at = points[index]
+		item.gui.Enabled = at ~= nil
+		if at then
+			item.part.Position = at + Vector3.new(0, 5, 0)
+		end
+	end
 end
 
 local function refresh()
 	local state = Store.traveler
 	local visible = Store.role() == "Traveler" and state ~= nil and Store.case == nil
+	-- the draw of the next shift needs the screen for itself
+	visible = visible and Store.phase ~= nil and not Store.drawing()
 	gui.Enabled = visible
-	marker.Enabled = visible and state ~= nil and (state.status == "Approved" or state.status == "Wanted")
 	if not visible or not state then
+		placeMarkers({})
 		return
 	end
-	-- documents and card only change with a new identity
-	local key = state.documents
-	local folded = state.status ~= "Outside"
-	local fresh = shownRun == nil or shownRun.name ~= key[1].fields.name
-	if fresh or shownRun.folded ~= folded then
-		drawCard(state, folded)
-	end
-	if fresh then
+	local inCity = state.status == "Approved" or state.status == "Wanted"
+	drawCard(state)
+	drawHold(if inCity then state.mission else nil)
+	-- the papers only change with a new identity
+	local name = state.documents[1].fields.name
+	if shownName ~= name then
+		shownName = name
 		Kit.clear(papers)
 		for index, doc in state.documents do
 			local paper = DocumentCard.new(doc, {})
@@ -148,30 +200,28 @@ local function refresh()
 		end
 		papersOpen = true
 	end
-	shownRun = { name = key[1].fields.name, folded = folded }
 	-- at the window you have to know them by heart
 	local canRead = state.status == "Outside" or state.status == "Queued" or state.status == "Called"
 	papersButton.Visible = canRead
 	papers.Visible = canRead and papersOpen and state.status ~= "Called"
 	papersButton.Text = Locale.t(if papers.Visible then "traveler.hidePapers" else "traveler.papers")
 	card.Visible = state.status ~= "Inspected"
+	alarmLabel.Visible = state.status == "Wanted"
 	statusLabel.Text = statusText(state)
-	statusLabel.TextColor3 = if state.status == "Wanted" or state.status == "Cell"
+	statusLabel.TextColor3 = if state.status == "Cell"
 		then Color.badText
-		elseif state.status == "Approved" then Color.goodText
 		elseif state.status == "Called" or state.status == "Inspected" then Color.warnText
 		else Color.text
 
-	local goal = state.mission.position
+	local points = if inCity then state.mission.points else {}
 	if state.status == "Called" and state.station then
 		local station = (workspace :: any).Map.Stations:FindFirstChild(state.station)
 		local window = station and station:FindFirstChild("Window") :: BasePart?
 		if window then
-			goal = window.Position
-			marker.Enabled = true
+			points = { window.Position }
 		end
 	end
-	markerPart.Position = goal + Vector3.new(0, 5, 0)
+	placeMarkers(points)
 end
 
 local ask: (topic: string?, options: { Types.FieldValue }?, seconds: number?) -> ()
@@ -223,6 +273,44 @@ function ask(topic: string?, options: { Types.FieldValue }?, seconds: number?)
 	if first then
 		Kit.focus(first)
 	end
+end
+
+local MARKERS = 4 -- the most places a quest step can have
+
+local function newMarker()
+	local part = Instance.new("Part")
+	part.Name = "GoalMarker"
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.Transparency = 1
+	part.Size = Vector3.one
+	part.Parent = workspace
+	local billboard: BillboardGui = new("BillboardGui", {
+		Name = "Goal",
+		Size = UDim2.fromOffset(150, 54),
+		AlwaysOnTop = true,
+		Adornee = part,
+		Enabled = false,
+		ResetOnSpawn = false,
+		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
+	})
+	local label = Kit.label("", 18, {
+		Size = UDim2.new(1, 0, 0, 24),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		FontFace = Kit.Font.bold,
+		TextStrokeTransparency = 0.3,
+		Parent = billboard,
+	})
+	new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0, 38),
+		Size = UDim2.fromOffset(16, 16),
+		Rotation = 45,
+		BackgroundColor3 = Color.amber,
+		Parent = billboard,
+	})
+	return { part = part, gui = billboard, label = label }
 end
 
 local function build()
@@ -277,38 +365,36 @@ local function build()
 		Parent = top,
 	}, { Kit.corner(6), Kit.pad(20, 14), Kit.list(8) })
 
-	markerPart = Instance.new("Part")
-	markerPart.Name = "GoalMarker"
-	markerPart.Anchored = true
-	markerPart.CanCollide = false
-	markerPart.CanQuery = false
-	markerPart.Transparency = 1
-	markerPart.Size = Vector3.one
-	markerPart.Parent = workspace
-	marker = new("BillboardGui", {
-		Name = "Goal",
-		Size = UDim2.fromOffset(150, 54),
-		AlwaysOnTop = true,
-		Adornee = markerPart,
-		Enabled = false,
-		ResetOnSpawn = false,
-		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
-	})
-	markerLabel = Kit.label("", 18, {
-		Size = UDim2.new(1, 0, 0, 24),
+	alarmLabel = Kit.label(Locale.t("status.alarm"), 20, {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -84),
+		Size = UDim2.fromOffset(640, 28),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		FontFace = Kit.Font.bold,
-		TextStrokeTransparency = 0.3,
-		Parent = marker,
+		TextColor3 = Color.badText,
+		TextStrokeTransparency = 0.45,
+		Visible = false,
+		Parent = root,
 	})
-	new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0, 38),
-		Size = UDim2.fromOffset(16, 16),
-		Rotation = 45,
-		BackgroundColor3 = Color.amber,
-		Parent = marker,
+	holdBar = new("Frame", {
+		Name = "Hold",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -66),
+		Size = UDim2.fromOffset(260, 10),
+		BackgroundColor3 = Color.line,
+		Visible = false,
+		Parent = root,
+	}, {
+		Kit.corner(5),
+		new(
+			"Frame",
+			{ Name = "Fill", BackgroundColor3 = Color.amber, Size = UDim2.fromScale(0, 1) },
+			{ Kit.corner(5) }
+		),
 	})
+	for _ = 1, MARKERS do
+		table.insert(markers, newMarker())
+	end
 end
 
 function TravelerView.start()
@@ -324,15 +410,18 @@ function TravelerView.start()
 		elapsed = 0
 		local state = Store.traveler
 		if state then
-			if state.untilTime then
+			if state.untilTime or state.mission.deadline then
 				statusLabel.Text = statusText(state)
 			end
 			local character = Players.LocalPlayer.Character
 			local head = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-			if marker.Enabled and head then
-				-- 1 stud ≈ 0.28 m
-				local meters = math.floor((markerPart.Position - head.Position).Magnitude * 0.28)
-				markerLabel.Text = meters .. " m"
+			if head then
+				for _, item in markers do
+					if item.gui.Enabled then
+						-- 1 stud ≈ 0.28 m
+						item.label.Text = math.floor((item.part.Position - head.Position).Magnitude * 0.28) .. " m"
+					end
+				end
 			end
 		end
 	end)

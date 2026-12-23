@@ -229,13 +229,11 @@ function DailyChallenge.start()
 			Net.send(player, "DailyState", { stage = "Board", board = readBoard(day) })
 		end
 	end)
-	State.PhaseChanged:connect(function(phase: string)
-		if phase == "Briefing" then
-			-- guards are needed at the gate
-			for player in table.clone(runs) do
-				if player:GetAttribute("Role") == "Guard" then
-					abandon(player)
-				end
+	State.RolesAssigned:connect(function()
+		-- guards are needed at the gate
+		for player in table.clone(runs) do
+			if player:GetAttribute("Role") == "Guard" then
+				abandon(player)
 			end
 		end
 	end)

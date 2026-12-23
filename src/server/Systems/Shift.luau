@@ -67,9 +67,9 @@ local function runClock(day: number, token: number)
 end
 
 -- The day follows the experience of the guards on duty.
-local function pickDay(): number
+local function pickDay(guards: { Player }): number
 	local total, count = 0, 0
-	for _, player in Roles.guards() do
+	for _, player in guards do
 		local profile = PlayerData.get(player)
 		if profile then
 			total += profile.day
@@ -90,15 +90,19 @@ end
 
 local function playOne()
 	setPhase("Intermission", GameConfig.Phases.Intermission)
+	Roles.sendOdds()
 	waitUntilEnd()
 
 	Duty.reset()
-	Roles.assignAll()
-	State.day = pickDay()
+	local picks = Roles.draw()
+	State.day = pickDay(picks)
 	State.ctx = Rules.context(os.time() + State.day * 31, State.day)
 	Lighting.ClockTime = if Shift.isNight(State.day) then 18.6 else 6.4
 	setPhase("Briefing", GameConfig.Phases.Briefing)
+	task.wait(GameConfig.Roles.DrawSeconds)
+	Roles.assign(picks)
 	waitUntilEnd()
+	Roles.ensureGuard()
 
 	failedStat = nil
 	setPhase("Shift", GameConfig.Phases.Shift)
@@ -117,6 +121,7 @@ local function playOne()
 	setPhase("Report", GameConfig.Phases.Report)
 	Stations.clearAll()
 	Duty.flush()
+	Roles.settle()
 	for _, player in Players:GetPlayers() do
 		local tally = Duty.tally(player)
 		if player:GetAttribute("Role") == "Guard" and tally.processed >= 3 and not failed then

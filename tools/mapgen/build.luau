@@ -103,6 +103,9 @@ do
 	placeVehicle(parked, p[1], at(p[2], 0.1, p[3], 0, p[4], 0), paints[(index - 1) % #paints + 1])
 end
 
+-- the night bus that some travelers have to catch
+placeVehicle(parked, "Bus", at(-128, 0.1, -132, 0, 90, 0), nil)
+
 -- patrol cars in the guard yard
 local yard = B.group("Yard", geometry)
 B.part(yard, at(51, -0.2, -40), 46, 0.7, 12, B.C.asphaltNew, "Asphalt", { shadow = false })
@@ -228,6 +231,9 @@ for id, p in
 		warehouse = { -126, -224 },
 		powerstation = { 139, -238 },
 		townhall = { 0, -284 },
+		square = { 0, -248 },
+		home = { 118, -117 },
+		terminal = { -128, -139 },
 	}
 do
 	B.marker(points, "Destination_" .. id, p[1], if id == "townhall" then 0.4 else 0.4, p[2], 0)
