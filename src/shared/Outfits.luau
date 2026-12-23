@@ -329,7 +329,7 @@ local function drawHat(pen: Pen, hat: string, color: Color3, accent: Color3)
 		drum(pen, 0, 0.38, 0.03, 1.46, 0.14, accent)
 		ball(pen, 0, 0.77, 0.03, 1.42, 0.2, 1.42, color)
 	elseif hat == "Headband" then
-		drum(pen, 0, 0.3, 0.03, 1.39, 0.2, accent)
+		drum(pen, 0, 0.3, 0.07, 1.5, 0.2, accent)
 	elseif hat == "Headphones" then
 		for _, side in { -1, 1 } do
 			ball(pen, side * 0.68, 0.02, 0.04, 0.26, 0.52, 0.52, accent)
