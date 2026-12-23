@@ -4,6 +4,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Calendar = require(Shared.Util.Calendar)
 local Rng = require(Shared.Util.Rng)
 local Types = require(Shared.Types)
 local CaseGenerator = require(script.Parent.CaseGenerator)
@@ -15,6 +16,7 @@ export type Stage = {
 	bribe: number?,
 	needed: string?,
 	contraband: string?,
+	permitExpired: number?, -- days ago, when the text mentions it
 	stress: number,
 }
 
@@ -68,7 +70,8 @@ Characters.List = {
 				return {
 					line = "story.mira.1",
 					intent = "mistake",
-					flaws = { "expired" },
+					flaws = {},
+					permitExpired = 1,
 					needed = "doctor",
 					stress = 44,
 				}
@@ -257,6 +260,13 @@ function Characters.buildCase(
 		name = character.name,
 		appearance = table.clone(character.appearance),
 	})
+	if stage.permitExpired then
+		for _, doc in case.documents do
+			if doc.kind == "EntryPermit" then
+				doc.fields.expires = Calendar.ofShift(ctx.day) - stage.permitExpired
+			end
+		end
+	end
 	case.line = stage.line
 	case.stress = stage.stress
 	case.bribe = stage.bribe

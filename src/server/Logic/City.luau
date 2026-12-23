@@ -34,9 +34,12 @@ function City.apply(self: City, delta: Types.CityDelta)
 end
 
 function City.addHeadline(self: City, message: Types.Message)
-	local newest = self.headlines[1]
-	if newest and newest.key == message.key and not message.params then
-		return -- the same news twice in a row is no news
+	-- the same news twice is no news: it only moves to the top
+	for index, old in self.headlines do
+		if old.key == message.key and not message.params then
+			table.remove(self.headlines, index)
+			break
+		end
 	end
 	table.insert(self.headlines, 1, message)
 	if #self.headlines > 8 then

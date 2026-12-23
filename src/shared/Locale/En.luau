@@ -183,7 +183,7 @@ return {
 	["headline.robbery"] = "Jeweller robbed in broad daylight",
 	["headline.robbery.named"] = "Jeweller robbed. Witnesses recognised {name}",
 	["headline.fraud"] = "Pensioners cheated by a false official",
-	["headline.fraud.named"] = "Pensioners cheated by a man of many names, one of them {name}",
+	["headline.fraud.named"] = "Pensioners cheated by someone with many names, one of them {name}",
 	["headline.shortage"] = "Clinic closes a ward: no doctors",
 	["headline.shortage.named"] = "Clinic closes a ward. {name} was expected, and never came",
 	["headline.protest"] = "Crowd protests at the gate",

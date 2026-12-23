@@ -540,7 +540,7 @@ local function build()
 	logPanel = new("Frame", {
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.new(0, 12, 1, -(deskHeight + 42)),
-		Size = UDim2.fromOffset(318, 180),
+		Size = UDim2.fromOffset(318, 166),
 		BackgroundColor3 = Color.ink,
 		BackgroundTransparency = 0.2,
 		Parent = root,

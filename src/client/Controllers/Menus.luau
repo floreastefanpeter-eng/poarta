@@ -511,7 +511,7 @@ local function build()
 	local top: Frame
 	_, top = Kit.screen("DailyBar", 14)
 	dailyBar = new("Frame", {
-		Size = UDim2.fromOffset(340, 38),
+		Size = UDim2.fromOffset(272, 38),
 		BackgroundColor3 = Color.panel,
 		Visible = false,
 		Parent = top,
@@ -519,16 +519,16 @@ local function build()
 	Kit.onRescale(function()
 		dailyBar.Position = UDim2.fromOffset(Kit.topLeft() + 306, 8)
 	end)
-	dailyBarLabel = Kit.label("", 17, {
+	dailyBarLabel = Kit.label("", 14, {
 		Position = UDim2.fromOffset(14, 0),
-		Size = UDim2.new(1, -130, 1, 0),
+		Size = UDim2.new(1, -92, 1, 0),
 		FontFace = Kit.Font.bold,
 		Parent = dailyBar,
 	})
 	Kit.button(Locale.t("daily.quit"), {
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -6, 0.5, 0),
-		Size = UDim2.fromOffset(104, 30),
+		Size = UDim2.fromOffset(70, 30),
 		Parent = dailyBar,
 	}, { size = 14 }, function()
 		Net.fire("Daily", "Quit")
