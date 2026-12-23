@@ -6,7 +6,6 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Locale = require(Shared.Locale)
 local Net = require(Shared.Net)
 local Signal = require(Shared.Util.Signal)
 local Types = require(Shared.Types)
@@ -54,7 +53,7 @@ local Store = {
 	traveler = nil :: TravelerState?,
 	daily = nil :: any,
 	-- fired as (what) with what = "phase" | "profile" | "city" | "case" |
-	-- "traveler" | "role" | "station" | "locale" | "daily"
+	-- "traveler" | "role" | "station" | "daily"
 	Changed = Signal.new(),
 }
 
@@ -103,17 +102,8 @@ function Store.start()
 		changed("phase")
 	end)
 	Net.listen("Profile", function(payload)
-		local before = Locale.get()
 		Store.profile = payload
-		local wanted = payload.settings.locale
-		if not wanted then
-			wanted = if string.sub(player.LocaleId, 1, 2) == "ro" then "ro" else "en"
-		end
-		Locale.set(wanted)
 		changed("profile")
-		if Locale.get() ~= before then
-			changed("locale")
-		end
 	end)
 	Net.listen("City", function(payload)
 		Store.city = payload

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draw the screens of the real client without Studio.
 
-    lune run tests/client <dir> ro 1280 720
+    lune run tests/client <dir> 1280 720
     python3 tools/preview/ui.py <dir> [background.jpg]
 
 Also lists texts that do not fit their box. Needs three.module.js and

@@ -1,40 +1,22 @@
 --!strict
--- Text lookup. The server sends keys and values, each client reads them in its
--- own language. Missing translations fall back to English, then to the key.
+-- Text lookup. The server only sends keys and values; the words live here, on
+-- the client. The game is in English. A translation would be a second table.
 
 local Types = require(script.Parent.Types)
 local Calendar = require(script.Parent.Util.Calendar)
 local En = require(script.En)
-local Ro = require(script.Ro)
 
 local Locale = {}
 
-Locale.Languages = { "en", "ro" }
-Locale.Names = { en = "English", ro = "Română" }
-
-local TABLES: { [string]: { [string]: string } } = { en = En, ro = Ro }
-
-local current = "en"
-
-function Locale.set(language: string)
-	if TABLES[language] then
-		current = language
-	end
-end
-
-function Locale.get(): string
-	return current
-end
-
 function Locale.has(key: string): boolean
-	return TABLES[current][key] ~= nil or En[key] ~= nil
+	return En[key] ~= nil
 end
 
 local function thousands(value: number): string
 	local text = tostring(math.floor(math.abs(value) + 0.5))
 	local out = ""
 	while #text > 3 do
-		out = (if current == "ro" then "." else ",") .. string.sub(text, -3) .. out
+		out = "," .. string.sub(text, -3) .. out
 		text = string.sub(text, 1, -4)
 	end
 	return (if value < 0 then "-" else "") .. text .. out
@@ -71,7 +53,7 @@ function Locale.value(format: string, value: Types.FieldValue): string
 end
 
 function Locale.t(key: string, params: { [string]: Types.Param }?): string
-	local text = TABLES[current][key] or En[key]
+	local text = En[key]
 	if not text then
 		return key
 	end
@@ -82,12 +64,6 @@ function Locale.t(key: string, params: { [string]: Types.Param }?): string
 		end)
 	end
 	return text
-end
-
--- string.upper only knows ASCII.
-local UPPER = { ["ă"] = "Ă", ["â"] = "Â", ["î"] = "Î", ["ș"] = "Ș", ["ț"] = "Ț", ["é"] = "É" }
-function Locale.upper(text: string): string
-	return (string.gsub(string.upper(text), utf8.charpattern, UPPER))
 end
 
 -- Shorthand for plain text and number parameters.

@@ -12,8 +12,8 @@ local roblox = require("@lune/roblox")
 local test, equal, truthy = Check.test, Check.equal, Check.truthy
 
 math.randomseed(4)
-local out, language = process.args[1], process.args[2] or "en"
-local width, height = tonumber(process.args[3] or "1280"), tonumber(process.args[4] or "720")
+local out = process.args[1]
+local width, height = tonumber(process.args[2] or "1280"), tonumber(process.args[3] or "720")
 H.viewport = roblox.Vector2.new(width, height)
 H.load("build/Poarta.rbxl")
 local server = H.startServer()
@@ -211,12 +211,11 @@ end
 
 test("the client starts without errors and announces itself", function()
 	player = H.join("Stefan", 77)
-	H.internals(player).props.LocaleId = if language == "ro" then "ro-ro" else "en-us"
+	H.internals(player).props.LocaleId = "ro-ro" -- the game is English for everybody
 	local client = H.startClient(player)
 	H.advance(3)
 	clean()
 	Locale = client.require(H.get("ReplicatedStorage/Shared/Locale"))
-	equal(Locale.get(), language)
 	equal(player:GetAttribute("Role"), "Guard")
 	truthy(gui("Hud"), "HUD")
 end)
@@ -393,19 +392,8 @@ test("the newspaper after the shift", function()
 	clean()
 end)
 
-test("switching the language redraws everything", function()
-	waitPhase("Intermission")
-	local other = if language == "ro" then "EN" else "RO"
-	press(withText(gui("Hud"), other))
-	H.advance(0.5)
-	equal(Locale.get(), string.lower(other))
-	press(withText(gui("Hud"), string.upper(language)))
-	H.advance(0.5)
-	equal(Locale.get(), language)
-	clean()
-end)
-
 test("daily challenge from start to result", function()
+	waitPhase("Intermission")
 	press(withText(gui("Hud"), t("ui.daily")))
 	H.advance(0.5)
 	truthy(gui("Daily").Enabled)

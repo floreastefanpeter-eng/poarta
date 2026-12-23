@@ -87,7 +87,7 @@ function DocumentCard.new(doc: Types.Document, handlers: Handlers): Frame
 		BackgroundColor3 = ink,
 		Parent = card,
 	})
-	Kit.label(Locale.upper(Locale.t("doc." .. doc.kind)), 16, {
+	Kit.label(string.upper(Locale.t("doc." .. doc.kind)), 16, {
 		Position = UDim2.fromOffset(10, 0),
 		Size = UDim2.new(1, -20, 0, 30),
 		FontFace = Kit.Font.title,

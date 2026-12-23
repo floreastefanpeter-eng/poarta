@@ -303,7 +303,7 @@ local function screens()
 			end
 		end
 	end
-	Store.on({ "city", "locale" }, drawNews)
+	Store.on({ "city" }, drawNews)
 	each("NewsScreen", drawNews)
 
 	each("StatusLamp", function(item)

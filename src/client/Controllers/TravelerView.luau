@@ -128,8 +128,8 @@ local function refresh()
 	end
 	-- documents and card only change with a new identity
 	local key = state.documents
-	if shownRun == nil or shownRun.name ~= state.documents[1].fields.name or shownRun.locale ~= Locale.get() then
-		shownRun = { name = key[1].fields.name, locale = Locale.get() }
+	if shownRun == nil or shownRun.name ~= state.documents[1].fields.name then
+		shownRun = { name = key[1].fields.name }
 		drawCard(state)
 		Kit.clear(papers)
 		for index, doc in state.documents do
@@ -296,7 +296,7 @@ end
 
 function TravelerView.start()
 	build()
-	Store.on({ "traveler", "role", "phase", "locale", "case" }, refresh)
+	Store.on({ "traveler", "role", "phase", "case" }, refresh)
 	Net.listen("Question", ask)
 	local elapsed = 0
 	RunService.Heartbeat:Connect(function(delta)

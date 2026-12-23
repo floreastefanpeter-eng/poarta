@@ -54,7 +54,10 @@ local function checkPath(name, points, radius, heights)
 			for _, height in heights do
 				local part = blocked(at + Vector3.new(0, height, 0), radius)
 				if part then
-					error(`{name}, leg {index - 1}: blocked at ({math.round(at.X)}, {math.round(at.Z)}) by {part:GetFullName()}`, 0)
+					error(
+						`{name}, leg {index - 1}: blocked at ({math.round(at.X)}, {math.round(at.Z)}) by {part:GetFullName()}`,
+						0
+					)
 				end
 			end
 		end

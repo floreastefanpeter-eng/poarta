@@ -381,7 +381,6 @@ return {
 	["ui.shop"] = "Equipment",
 	["ui.daily"] = "Daily challenge",
 	["ui.rules"] = "Orders",
-	["ui.settings"] = "Language",
 	["ui.close"] = "Close",
 	["ui.ordersTitle"] = "Orders of the day",
 	["ui.seals"] = "Genuine seals",

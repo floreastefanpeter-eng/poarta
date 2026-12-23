@@ -1,0 +1,15 @@
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: CompeyDev/setup-rokit@v0.1.2
+      - run: ./tools/check.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Poarta.rbxl
+          path: build/Poarta.rbxl

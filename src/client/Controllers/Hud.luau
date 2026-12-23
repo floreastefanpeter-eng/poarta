@@ -114,9 +114,6 @@ local function drawMenu()
 		item(3, Locale.t("ui.daily"), function()
 			Hud.open.Daily()
 		end)
-		item(4, if Locale.get() == "ro" then "EN" else "RO", function()
-			Net.fire("SetSetting", "locale", if Locale.get() == "ro" then "en" else "ro")
-		end)
 	end
 end
 
@@ -470,7 +467,6 @@ function Hud.start()
 	end)
 	Store.on({ "profile" }, drawProfile)
 	Store.on({ "city" }, drawCity)
-	Store.on({ "locale" }, redrawAll)
 	Store.on({ "phase" }, function()
 		drawPhase()
 		drawPosts()

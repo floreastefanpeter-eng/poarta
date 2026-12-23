@@ -525,16 +525,13 @@ local function build()
 		FontFace = Kit.Font.bold,
 		Parent = dailyBar,
 	})
-	local quit = Kit.button("", {
+	Kit.button(Locale.t("daily.quit"), {
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -6, 0.5, 0),
 		Size = UDim2.fromOffset(104, 30),
 		Parent = dailyBar,
 	}, { size = 14 }, function()
 		Net.fire("Daily", "Quit")
-	end)
-	Store.on({ "locale", "daily" }, function()
-		quit.Text = Locale.t("daily.quit")
 	end)
 	verdictLabel = Kit.label("", 30, {
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -562,10 +559,10 @@ function Menus.start()
 			Net.fire("Daily", "Board")
 		end
 	end
-	Store.on({ "phase", "locale", "daily" }, drawRoles)
+	Store.on({ "phase", "daily" }, drawRoles)
 	player:GetAttributeChangedSignal("Wish"):Connect(drawRoles)
-	Store.on({ "profile", "locale" }, drawShop)
-	Store.on({ "daily", "locale" }, drawDaily)
+	Store.on({ "profile" }, drawShop)
+	Store.on({ "daily" }, drawDaily)
 	Store.on({ "phase" }, function()
 		local phase = Store.phase
 		if phase and phase.phase == "Briefing" then

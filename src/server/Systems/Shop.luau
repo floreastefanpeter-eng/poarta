@@ -51,7 +51,6 @@ local function equip(player: Player, id: string)
 end
 
 local SETTINGS: { [string]: { [string]: boolean } } = {
-	locale = { en = true, ro = true },
 	music = { on = true, off = true },
 	tutorial = { done = true },
 }

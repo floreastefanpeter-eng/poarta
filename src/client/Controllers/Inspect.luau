@@ -176,7 +176,7 @@ end
 
 local function drawDocuments(view: Types.CaseView)
 	-- rebuilding viewports is the expensive part: only when something changed
-	local parts = { view.id, tostring(uvMode), Locale.get(), tostring(Tutorial.step()) }
+	local parts = { view.id, tostring(uvMode), tostring(Tutorial.step()) }
 	for _, doc in view.documents do
 		table.insert(parts, doc.kind .. tostring(view.uv[doc.id]))
 	end
@@ -583,13 +583,6 @@ function Inspect.start()
 	build()
 	Store.on({ "case", "station", "daily", "profile" }, Inspect.refresh)
 	Tutorial.Changed:connect(Inspect.refresh)
-	Store.on({ "locale" }, function()
-		buildSide()
-		emptyLabel.Text = Locale.t("ui.nobody")
-		lastDocs = ""
-		lastLog = -1
-		Inspect.refresh()
-	end)
 	Net.listen("Busy", function(action: string, seconds: number)
 		if action == "Ask" then
 			waiting = seconds < 0

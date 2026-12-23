@@ -1,5 +1,5 @@
 --!nocheck
--- Rules of the game, thousands of generated travelers, and the translations.
+-- Rules of the game, thousands of generated travelers, and the texts.
 
 local H = require("./harness")
 local Check = require("./check")
@@ -215,7 +215,7 @@ test("the guard's screen never contains the secret", function()
 end)
 
 test("returning characters: every branch builds and has its texts", function()
-	local En, Ro = shared("Locale/En"), shared("Locale/Ro")
+	local En = shared("Locale/En")
 	for _, character in Characters.List do
 		local visit = 1
 		while character.stage(visit, "Approve") do
@@ -226,9 +226,8 @@ test("returning characters: every branch builds and has its texts", function()
 				local case = Characters.buildCase(character, progress, Rng.new(visit), Rules.context(1, 8))
 				truthy(case, character.id)
 				truthy(En[case.line], "missing text " .. case.line)
-				truthy(Ro[case.line], "missing Romanian " .. case.line)
 				local key = `story.{character.id}.{visit}.{last}`
-				truthy(En[key] and Ro[key], "missing headline " .. key)
+				truthy(En[key], "missing headline " .. key)
 			end
 			visit += 1
 		end
@@ -278,38 +277,6 @@ test("orders never contradict each other and grow with the days", function()
 				"rules on day " .. day
 			)
 		end
-	end
-end)
-
-test("translations: same keys, same placeholders", function()
-	local En, Ro = shared("Locale/En"), shared("Locale/Ro")
-	local function holes(text)
-		local set = {}
-		for name in string.gmatch(text, "{(%w+)}") do
-			set[name] = true
-		end
-		local list = {}
-		for name in set do
-			table.insert(list, name)
-		end
-		table.sort(list)
-		return table.concat(list, ",")
-	end
-	local problems = {}
-	for key, text in En do
-		if not Ro[key] then
-			table.insert(problems, "ro lacks " .. key)
-		elseif holes(text) ~= holes(Ro[key]) then
-			table.insert(problems, "placeholders differ in " .. key)
-		end
-	end
-	for key in Ro do
-		if not En[key] then
-			table.insert(problems, "en lacks " .. key)
-		end
-	end
-	if #problems > 0 then
-		error(table.concat(problems, "\n"))
 	end
 end)
 
