@@ -371,7 +371,7 @@ return {
 	["draw.up"] = "▲  every shift as a traveler, every delivery",
 	["draw.down"] = "▼  after a shift at the gate",
 	["draw.alone"] = "You are alone here, so the gate is yours.",
-	["draw.invite"] = "Better with friends: one is the guard, the others try to get past.",
+	["draw.invite"] = "Better with friends: one guards, the others try to get past.",
 	["draw.guard"] = "You guard the gate",
 	["draw.traveler"] = "You are a traveler",
 	["draw.guard.desc"] = "Check papers, ask questions, decide who gets in.",
