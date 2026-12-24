@@ -16,7 +16,7 @@ local function ceilingLight(parent, x, y, z, w, d, night)
 	B.light(
 		lens,
 		"SurfaceLight",
-		{ Face = Enum.NormalId.Bottom, Angle = 120, Range = 20, Brightness = 1.7, Color = B.rgb(236, 242, 255) },
+		{ Face = Enum.NormalId.Bottom, Angle = 120, Range = 20, Brightness = 1.7, Color = B.rgb(255, 244, 226) },
 		night
 	)
 end
@@ -86,28 +86,29 @@ local function cityWall(root)
 			)
 		end
 		B.part(m, at((x1 + x2) / 2, H + 0.3, 0), length, 0.7, 5, C.concreteLight, "Concrete", { solid = false })
-		-- razor wire
-		for index = 0, 2 do
-			B.rod(
-				m,
-				V3.new(x1, H + 1.4 + index * 0.5, 1 - index),
-				V3.new(x2, H + 1.4 + index * 0.5, 1 - index),
-				0.08,
-				C.steel,
-				"Metal",
-				{ solid = false, shadow = false }
-			)
-		end
-		for index = 0, math.floor(length / 12) do
-			B.rod(
-				m,
-				V3.new(x1 + index * 12, H + 0.6, 1),
-				V3.new(x1 + index * 12, H + 2.7, -1),
-				0.16,
-				C.steelDark,
-				"Metal",
-				{ solid = false, shadow = false }
-			)
+		-- a painted band and little lamps instead of wire: this is a proud gate
+		B.part(
+			m,
+			at((x1 + x2) / 2, H - 2.6, 2.08),
+			length,
+			1.5,
+			0.2,
+			C.teal,
+			"Concrete",
+			{ solid = false, shadow = false }
+		)
+		B.part(
+			m,
+			at((x1 + x2) / 2, H - 2.6, -2.08),
+			length,
+			1.5,
+			0.2,
+			C.teal,
+			"Concrete",
+			{ solid = false, shadow = false }
+		)
+		for index = 0, math.floor(length / 7) - 1 do
+			B.part(m, at(x1 + 3.5 + index * 7, H + 1.5, 0), 3, 1.9, 3.4, C.concreteLight, "Concrete", { solid = false })
 		end
 	end
 	section(-214, -74)
@@ -469,7 +470,7 @@ end
 local function gateTowers(root)
 	-- the old city gate the modern checkpoint was built around
 	local m = B.group("OldGate", root)
-	local stone = B.rgb(150, 140, 122)
+	local stone = B.rgb(244, 224, 184)
 	for _, side in { -1, 1 } do
 		local x = side * 25.4
 		B.part(m, at(x, 14, -12), 7, 28, 9, stone, "Limestone")
@@ -480,7 +481,7 @@ local function gateTowers(root)
 				7.24,
 				0.24,
 				9.24,
-				B.tint(B.rgb(128, 118, 102), 0.03),
+				B.tint(B.rgb(222, 196, 152), 0.03),
 				"Limestone",
 				{ solid = false, shadow = false }
 			)
@@ -494,7 +495,7 @@ local function gateTowers(root)
 						1,
 						1.8,
 						0.3,
-						B.tint(B.rgb(168, 158, 138), 0.03),
+						B.tint(B.rgb(255, 242, 212), 0.03),
 						"Limestone",
 						{ solid = false, shadow = false }
 					)
@@ -537,32 +538,32 @@ local function gateTowers(root)
 			)
 		end
 	end
-	B.part(m, at(0, 25.4, -8.3), 12, 3.4, 0.4, B.rgb(120, 110, 94), "Limestone", { solid = false })
+	B.part(m, at(0, 25.4, -8.3), 12, 3.4, 0.4, B.rgb(214, 186, 142), "Limestone", { solid = false })
 	B.sign(m, at(0, 25.4, -8.04, 0, 180, 0), 11, 2.6, "VARDENA", {
-		back = B.rgb(120, 110, 94),
+		back = B.rgb(214, 186, 142),
 		material = "Limestone",
 		depth = 0.1,
-		color = B.rgb(226, 206, 158),
+		color = B.rgb(110, 78, 46),
 		font = "Garamond",
 	})
 	B.sign(m, at(0, 25.4, -15.6), 11, 2.6, "MMXXXI", {
-		back = B.rgb(120, 110, 94),
+		back = B.rgb(214, 186, 142),
 		material = "Limestone",
 		depth = 0.1,
-		color = B.rgb(226, 206, 158),
+		color = B.rgb(110, 78, 46),
 		font = "Garamond",
 	})
 end
 
-local function pedestrianBooth(parent, x, letter)
+local function pedestrianBooth(parent, x, letter, accent, dark)
 	local m = B.group("Booth" .. letter, parent)
 	local W = 14
 	-- counter wall with a window towards the queue
 	B.part(m, at(x, 2.2, 12), W, 3.6, 0.8, C.white, "Metal")
-	B.part(m, at(x, 2.2, 12.44), W, 1, 0.08, C.navy, "Metal", { solid = false, shadow = false })
-	B.part(m, at(x, 4.1, 12.2), W, 0.24, 2.2, B.rgb(70, 74, 80), "Metal", { solid = false })
+	B.part(m, at(x, 2.2, 12.44), W, 1.3, 0.08, accent, "Metal", { solid = false, shadow = false })
+	B.part(m, at(x, 4.1, 12.2), W, 0.24, 2.2, B.rgb(204, 148, 98), "Metal", { solid = false })
 	for _, dx in { -W / 2 + 0.3, W / 2 - 0.3 } do
-		B.part(m, at(x + dx, 6.2, 12), 0.6, 11.6, 0.8, C.steelDark, "Metal")
+		B.part(m, at(x + dx, 6.2, 12), 0.7, 11.6, 0.96, C.steelDark, "Metal")
 	end
 	B.part(m, at(x - 4.4, 7.1, 12), 4.6, 5.8, 0.14, C.glass, "Glass", { alpha = 0.78, solid = true, shadow = false })
 	B.part(m, at(x + 4.4, 7.1, 12), 4.6, 5.8, 0.14, C.glass, "Glass", { alpha = 0.78, solid = true, shadow = false })
@@ -570,14 +571,14 @@ local function pedestrianBooth(parent, x, letter)
 	for _, dx in { -2.1, 2.1 } do
 		B.part(m, at(x + dx, 7.1, 12), 0.2, 5.8, 0.3, C.steelDark, "Metal", { solid = false })
 	end
-	B.part(m, at(x, 11, 12), W, 2, 0.8, C.navy, "Metal", { solid = false })
+	B.part(m, at(x, 11, 12), W, 2, 0.8, dark, "Metal", { solid = false })
 	B.sign(
 		m,
 		at(x, 11, 12.46, 0, 180, 0),
 		9,
 		1.5,
 		"DOCUMENT CONTROL " .. letter,
-		{ back = C.navy, depth = 0.06, glow = true, name = "StationSign" }
+		{ back = dark, depth = 0.06, glow = true, name = "StationSign" }
 	)
 	local status = B.part(
 		m,
@@ -607,7 +608,7 @@ local function pedestrianBooth(parent, x, letter)
 	-- desk
 	B.part(m, at(x, 3.9, 10.5), W - 1.2, 0.24, 2.6, C.wood, "Wood", { solid = false })
 	for _, dx in { -5.6, 5.6 } do
-		B.part(m, at(x + dx, 2.2, 10.4), 1.6, 3.4, 2.2, B.rgb(72, 76, 82), "Metal", { solid = false })
+		B.part(m, at(x + dx, 2.2, 10.4), 1.6, 3.4, 2.2, B.rgb(178, 124, 80), "Metal", { solid = false })
 	end
 	B.part(m, at(x - 4.6, 5.1, 10.4, 0, 24, 0), 2.6, 1.6, 0.14, C.black, "SmoothPlastic", { solid = false })
 	B.part(
@@ -658,6 +659,21 @@ local function pedestrianBooth(parent, x, letter)
 		B.pole(m, x - 2.2 + index * 0.8, 4, 10.7, 0.5, 0.44, color, "Wood", { solid = false, shadow = false })
 		B.pole(m, x - 2.2 + index * 0.8, 4.4, 10.7, 0.4, 0.2, C.black, "Wood", { solid = false, shadow = false })
 	end
+	-- a mug and a small cactus: somebody works here every day
+	B.pole(m, x - 2.6, 4, 9.8, 0.62, 0.56, accent, "SmoothPlastic", { solid = false, shadow = false })
+	B.pole(m, x - 2.6, 4.56, 9.8, 0.08, 0.46, B.rgb(120, 78, 52), "SmoothPlastic", { solid = false, shadow = false })
+	B.pole(m, x + 3, 4, 11.2, 0.34, 0.46, C.coral, "SmoothPlastic", { solid = false, shadow = false })
+	B.ball(m, at(x + 3, 4.62, 11.2), 0.42, 0.7, 0.42, C.leaf, "SmoothPlastic", { solid = false, shadow = false })
+	B.ball(
+		m,
+		at(x + 3, 4.99, 11.2),
+		0.2,
+		0.16,
+		0.2,
+		B.rgb(255, 150, 180),
+		"SmoothPlastic",
+		{ solid = false, shadow = false }
+	)
 	-- chair
 	B.part(m, at(x, 2.5, 5.2), 2.2, 0.4, 2.2, C.black, "Fabric", { solid = false })
 	B.part(m, at(x, 4.2, 4.2, 8), 2.1, 2.8, 0.34, C.black, "Fabric", { solid = false })
@@ -672,20 +688,30 @@ local function terminal(root)
 	local H = 15
 	-- floor tiles in two tones
 	B.part(m, at(cx, 0, cz), W, 0.8, D, C.floor, "CeramicTiles", { shadow = false })
-	B.part(m, at(-62, 0.42, 34), 5, 0.04, 40, B.rgb(196, 168, 74), "CeramicTiles", { solid = false, shadow = false })
-	B.part(m, at(-40, 0.42, 34), 5, 0.04, 40, B.rgb(196, 168, 74), "CeramicTiles", { solid = false, shadow = false })
+	B.part(m, at(-62, 0.42, 34), 5, 0.04, 40, B.rgb(255, 216, 118), "CeramicTiles", { solid = false, shadow = false })
+	B.part(m, at(-40, 0.42, 34), 5, 0.04, 40, B.rgb(255, 216, 118), "CeramicTiles", { solid = false, shadow = false })
+	-- big tiles in two tones
+	for ix = 0, 6 do
+		for iz = 0, 11 do
+			if (ix + iz) % 2 == 0 then
+				B.part(
+					m,
+					at(x1 + 3.7 + ix * 6.4, 0.405, z1 + 3.2 + iz * 6),
+					6.4,
+					0.03,
+					6,
+					B.rgb(206, 228, 220),
+					"SmoothPlastic",
+					{ solid = false, shadow = false }
+				)
+			end
+		end
+	end
+	-- a light ceiling
+	B.part(m, at(cx, H - 0.05, cz), W - 1, 0.1, D - 1, C.white, "Concrete", { solid = false, shadow = false })
 	-- west wall
 	B.part(m, at(x1, H / 2, cz), 1.2, H, D, C.plaster, "Plaster")
-	B.part(
-		m,
-		at(x1 + 0.66, 2, cz),
-		0.12,
-		3.2,
-		D - 1,
-		B.rgb(112, 128, 126),
-		"CeramicTiles",
-		{ solid = false, shadow = false }
-	)
+	B.part(m, at(x1 + 0.66, 2, cz), 0.12, 3.2, D - 1, C.teal, "CeramicTiles", { solid = false, shadow = false })
 	-- east wall: glazed towards the road
 	B.part(m, at(x2, 1.8, cz), 1, 3.6, D, C.concrete, "Concrete")
 	glazing(m, at(x2, 8, cz + 15.5, 0, 90, 0), 40, 8.8, 8, 2)
@@ -710,7 +736,7 @@ local function terminal(root)
 		10,
 		1.6,
 		"TO THE CITY",
-		{ back = B.rgb(30, 104, 66), depth = 0.08, glow = true }
+		{ back = B.rgb(44, 150, 104), depth = 0.08, glow = true }
 	)
 	B.sign(m, at(-51, 12.6, z1 - 0.68), 14, 2, "NORTH TERMINAL", { back = C.navy, depth = 0.08, glow = true })
 	-- roof with parapet and skylights
@@ -749,8 +775,8 @@ local function terminal(root)
 	ceilingLight(m, -51, 11.6, z2 + 5, 8, 1.4, false)
 
 	-- control line between the booths
-	pedestrianBooth(m, -62, "A")
-	pedestrianBooth(m, -40, "B")
+	pedestrianBooth(m, -62, "A", C.teal, C.tealDark)
+	pedestrianBooth(m, -40, "B", C.coral, C.coralDark)
 	B.part(m, at(-71.6, 5, 12), 4.8, 9.2, 0.6, C.plaster, "Plaster")
 	B.part(m, at(-30.6, 5, 12), 4.4, 9.2, 0.6, C.plaster, "Plaster")
 	-- turnstiles in the aisle
@@ -814,13 +840,71 @@ local function terminal(root)
 						0.08,
 						0.3,
 						4.8,
-						C.navy,
+						if bx == -62 then C.tealDark else C.coralDark,
 						"Fabric",
 						{ solid = false, shadow = false }
 					)
 				end
 			end
 		end
+	end
+	for _, z in { 24, 37, 50 } do
+		P.bunting(m, V3.new(-73, 13.6, z), V3.new(-29, 13.6, z), 22, 1.1)
+	end
+	-- a travel poster: sun, hills and a lake, nobody's real country
+	do
+		local cf = at(-73.24, 8.4, 50, 0, 90, 0)
+		local flat = { solid = false, shadow = false }
+		B.part(m, cf, 6, 8, 0.1, C.white, "SmoothPlastic", { solid = false, shadow = false })
+		B.part(m, cf * at(0, 0.8, 0.08), 5.4, 5.6, 0.06, B.rgb(255, 206, 150), "SmoothPlastic", flat)
+		B.ball(
+			m,
+			cf * at(1, 1.9, 0.1),
+			1.7,
+			1.7,
+			0.1,
+			B.rgb(255, 120, 92),
+			"SmoothPlastic",
+			{ solid = false, shadow = false }
+		)
+		B.wedge(
+			m,
+			cf * at(-1.35, -0.3, 0.16, 0, 90, 0),
+			0.06,
+			3,
+			2.7,
+			C.tealDark,
+			"SmoothPlastic",
+			{ solid = false, shadow = false }
+		)
+		B.wedge(
+			m,
+			cf * at(1.35, -0.7, 0.16, 0, -90, 0),
+			0.06,
+			2.2,
+			2.7,
+			C.teal,
+			"SmoothPlastic",
+			{ solid = false, shadow = false }
+		)
+		B.part(
+			m,
+			cf * at(0, -1.7, 0.2),
+			5.4,
+			0.8,
+			0.06,
+			B.rgb(120, 196, 226),
+			"SmoothPlastic",
+			{ solid = false, shadow = false }
+		)
+		B.sign(
+			m,
+			cf * at(0, -3.1, 0.12, 0, 180, 0),
+			5.2,
+			1.2,
+			"LAKE QUESSA",
+			{ back = C.white, color = C.coralDark, depth = 0.06 }
+		)
 	end
 	-- waiting area: benches, notice boards, plants, clock
 	for index = 0, 2 do
@@ -846,7 +930,7 @@ local function terminal(root)
 		{ back = B.rgb(226, 214, 184), color = C.red, depth = 0.1 }
 	)
 	for _, plant in { { -72, 50 }, { -30, 50 }, { -72, 17 } } do
-		B.pole(m, plant[1], 0.4, plant[2], 1.6, 2, B.rgb(120, 74, 52), "ClayRoofTiles", { solid = true })
+		B.pole(m, plant[1], 0.4, plant[2], 1.6, 2, C.coral, "ClayRoofTiles", { solid = true })
 		for index = 1, 4 do
 			B.ball(
 				m,
@@ -889,8 +973,8 @@ local function terminal(root)
 			B.part(m, at(-35 + dx, 1.7, z), 0.3, 2.6, 3, C.steelDark, "Metal", { solid = false })
 		end
 	end
-	B.part(m, at(-36, 4, -13), 2.6, 1.8, 1.6, B.rgb(120, 62, 40), "Leather", { solid = false })
-	B.part(m, at(-33, 3.9, -5), 2.2, 1.6, 1.4, B.rgb(52, 66, 84), "Fabric", { solid = false })
+	B.part(m, at(-36, 4, -13), 2.6, 1.8, 1.6, B.rgb(210, 120, 76), "Leather", { solid = false })
+	B.part(m, at(-33, 3.9, -5), 2.2, 1.6, 1.4, B.rgb(96, 132, 190), "Fabric", { solid = false })
 	P.camera(m, -51, 13.6, 51, 180)
 	P.camera(m, -29.5, 13, 14, 60)
 end
@@ -900,8 +984,8 @@ local function headquarters(root)
 	local x1, x2, z1, z2 = 28, 74, -34, 26
 	local cx, cz, W, D = (x1 + x2) / 2, (z1 + z2) / 2, x2 - x1, z2 - z1
 	local H = 14
-	local brick = B.rgb(134, 92, 76)
-	B.part(m, at(cx, 0, cz), W, 0.8, D, B.rgb(120, 122, 122), "Concrete", { shadow = false })
+	local brick = B.rgb(214, 126, 100)
+	B.part(m, at(cx, 0, cz), W, 0.8, D, B.rgb(232, 226, 214), "Concrete", { shadow = false })
 	-- outside walls
 	local function wallX(z, from, to, y1, y2)
 		B.part(m, at((from + to) / 2, (y1 + y2) / 2, z), to - from, y2 - y1, 1, brick, "Brick")
@@ -1026,12 +1110,12 @@ local function headquarters(root)
 	-- lockers
 	for index = 0, 8 do
 		local z = -30 + index * 2.4
-		B.part(m, at(72.4, 4.4, z), 2, 8, 2.3, B.tint(B.rgb(66, 82, 98), 0.02), "Metal", { solid = true })
+		B.part(m, at(72.4, 4.4, z), 2, 8, 2.3, B.tint(B.rgb(104, 160, 200), 0.02), "Metal", { solid = true })
 		B.part(m, at(71.36, 6.6, z), 0.06, 1, 1.4, C.black, "DiamondPlate", { solid = false, shadow = false })
 		B.part(m, at(71.3, 4.4, z + 0.8), 0.12, 0.7, 0.14, C.steel, "Metal", { solid = false, shadow = false })
 	end
 	-- armoury wall
-	B.part(m, at(60, 6, 1.3), 18, 7, 0.3, B.rgb(44, 48, 52), "Metal", { solid = false })
+	B.part(m, at(60, 6, 1.3), 18, 7, 0.3, B.rgb(90, 112, 138), "Metal", { solid = false })
 	for index = 0, 6 do
 		B.part(m, at(53 + index * 2.3, 6, 1), 0.3, 4.4, 0.3, C.black, "Metal", { solid = false, shadow = false })
 		B.part(
@@ -1081,15 +1165,15 @@ local function headquarters(root)
 			)
 		end
 	end
-	B.part(m, at(39, 3, -2), 16, 0.3, 3, B.rgb(70, 74, 80), "Metal", { solid = true })
+	B.part(m, at(39, 3, -2), 16, 0.3, 3, B.rgb(204, 148, 98), "Metal", { solid = true })
 	-- cells
-	B.part(m, at(cx, 0.44, 14), W - 1, 0.06, 23, B.rgb(98, 100, 100), "Concrete", { solid = false, shadow = false })
+	B.part(m, at(cx, 0.44, 14), W - 1, 0.06, 23, B.rgb(206, 202, 194), "Concrete", { solid = false, shadow = false })
 	for index = 0, 2 do
 		local x = 36 + index * 14
 		ceilingLight(m, x, 13.6, 14, 3, 3, false)
 		B.part(m, at(x + 7, 7, 14), 0.8, 13.2, 23, C.concrete, "Concrete")
 		B.part(m, at(x - 3, 2, 23), 6.4, 0.5, 3.4, C.steel, "Metal", { solid = false })
-		B.part(m, at(x - 3, 2.5, 23), 6.2, 0.5, 3.2, B.rgb(96, 100, 92), "Fabric", { solid = false })
+		B.part(m, at(x - 3, 2.5, 23), 6.2, 0.5, 3.2, B.rgb(150, 180, 210), "Fabric", { solid = false })
 		B.pole(m, x + 4.6, 0.4, 23.4, 2, 1.5, C.concreteLight, "SmoothPlastic", { solid = false })
 		-- bars
 		for bar = 0, 11 do

@@ -126,7 +126,7 @@ local function buildOrders()
 			LayoutOrder = index,
 			Parent = left,
 		}, {
-			Kit.corner(4),
+			Kit.corner(11),
 			Kit.pad(12, 9),
 			Kit.paragraph(Inspect.ruleText(rule), 18, { FontFace = Kit.Font.bold, TextColor3 = Color.ink }),
 		})
@@ -224,7 +224,7 @@ local function cell(options: CellOptions): TextButton
 		Size = UDim2.fromOffset(options.width, CELL),
 		LayoutOrder = options.order,
 		Parent = options.parent,
-	}, { color = color, radius = 4 }, options.onClick)
+	}, { color = color, radius = 11 }, options.onClick)
 	local light = known and not options.alert and not options.marked
 	local value = options.value
 	if value then
@@ -445,7 +445,7 @@ local function drawTips()
 				LayoutOrder = -shown,
 				Parent = tips,
 			}, {
-				Kit.corner(4),
+				Kit.corner(11),
 				Kit.label(Locale.t("tip.label"), 15, {
 					Position = UDim2.fromOffset(10, 0),
 					Size = UDim2.new(0, 34, 1, 0),
@@ -518,8 +518,8 @@ local function drawPerson(view: Types.CaseView)
 		LayoutOrder = 1,
 		Parent = speech,
 	}, {
-		Kit.corner(12),
-		Kit.pad(14, 9),
+		Kit.corner(16),
+		Kit.pad(16, 10),
 		Kit.paragraph(text, 18, { TextColor3 = if spoken then Color.paperInk else Color.text }),
 	})
 	local bribe = view.bribe
@@ -613,7 +613,7 @@ local function slam(verdict: string)
 		Rotation = -13,
 		Parent = overlay,
 	}, {
-		Kit.corner(8),
+		Kit.corner(14),
 		Kit.stroke(spec.color, 6),
 		new("UIScale", { Scale = 2.2 }),
 		Kit.label(Locale.t(spec.label), 46, {
@@ -756,7 +756,7 @@ local function build()
 	local root: Frame
 	gui, root = Kit.screen("Inspect", 10)
 	gui.Enabled = false
-	Kit.scrim(root, "Bottom", 420, 0.75)
+	Kit.scrim(root, "Bottom", 420, 0.4)
 
 	deskFrame = new("Frame", {
 		Name = "Desk",
@@ -775,13 +775,16 @@ local function build()
 		ScrollingDirection = Enum.ScrollingDirection.X,
 		Parent = deskFrame,
 	}, { Kit.list(10, true) })
-	emptyLabel = Kit.label(Locale.t("ui.nobody"), 20, {
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -60),
-		Size = UDim2.fromOffset(500, 30),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Parent = root,
-	})
+	emptyLabel = Kit.chip(
+		Kit.label(Locale.t("ui.nobody"), 20, {
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(0.5, 0, 1, -60),
+			Size = UDim2.fromOffset(500, 40),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Parent = root,
+		}),
+		20
+	)
 
 	stamps = new("Frame", {
 		Name = "Stamps",
@@ -794,10 +797,10 @@ local function build()
 	for index, entry in VERDICTS do
 		local button = Kit.button(Locale.t(entry.label), {
 			Name = entry.id,
-			Size = UDim2.new(1, 0, 0, (DESK - 20) / 3),
+			Size = UDim2.new(1, 0, 0, math.floor((DESK - 20) / 3)),
 			LayoutOrder = index,
 			Parent = stamps,
-		}, { color = entry.color, size = 28, font = Kit.Font.title }, function()
+		}, { color = entry.color, size = 28, font = Kit.Font.title, radius = 14 }, function()
 			decide(entry.id)
 		end)
 		Kit.stroke(Color.amber, 3, 1).Parent = button

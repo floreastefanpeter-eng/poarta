@@ -112,7 +112,7 @@ end
 
 function P.cone(parent, x, z)
 	local m = B.group("Cone", parent)
-	local orange = B.rgb(208, 84, 28)
+	local orange = B.rgb(255, 128, 58)
 	B.part(m, at(x, 0.1, z), 1.1, 0.16, 1.1, C.black, "Rubber", { solid = false })
 	B.pole(m, x, 0.15, z, 0.6, 0.74, orange, "SmoothPlastic", { solid = false })
 	B.pole(m, x, 0.7, z, 0.5, 0.54, C.white, "SmoothPlastic", { solid = false })
@@ -158,16 +158,104 @@ function P.bench(parent, x, z, yaw)
 	B.part(m, cf * at(0, 0.8, 0), 5.4, 1.5, 1.6, C.black, "Metal", { alpha = 1, solid = true, shadow = false })
 end
 
+local PETALS =
+	{ B.rgb(255, 112, 104), B.rgb(255, 206, 84), B.rgb(255, 255, 250), B.rgb(178, 132, 230), B.rgb(255, 158, 190) }
+
+-- A handful of flowers in the grass. Never in anybody's way.
+function P.flowers(parent, x, z, count, spread, ground)
+	local color = B.pick(PETALS)
+	for _ = 1, count do
+		local fx, fz = x + B.rand(-spread, spread), z + B.rand(-spread, spread)
+		local h = B.rand(0.5, 1)
+		B.part(
+			parent,
+			at(fx, ground + h / 2, fz),
+			0.12,
+			h,
+			0.12,
+			C.leafDark,
+			"Grass",
+			{ solid = false, shadow = false }
+		)
+		B.ball(parent, at(fx, ground + h, fz), 0.6, 0.4, 0.6, color, "SmoothPlastic", { solid = false, shadow = false })
+	end
+end
+
+function P.planter(parent, x, z, w, d, ground)
+	local m = B.group("Planter", parent)
+	B.part(m, at(x, ground + 0.7, z), w, 1.4, d, C.white, "Concrete", { solid = true })
+	B.part(m, at(x, ground + 1.1, z), w + 0.1, 0.3, d + 0.1, C.teal, "Concrete", { solid = false, shadow = false })
+	local n = math.max(2, math.floor(math.max(w, d) / 1.7))
+	for index = 0, n - 1 do
+		local t = (index + 0.5) / n - 0.5
+		local px, pz = x + (if w > d then t * w else 0), z + (if w > d then 0 else t * d)
+		B.ball(m, at(px, ground + 1.9, pz), 1.9, 1.6, 1.9, B.tint(C.leaf, 0.05), "Grass", { solid = false })
+		B.ball(
+			m,
+			at(px + B.rand(-0.5, 0.5), ground + 2.7, pz + B.rand(-0.5, 0.5)),
+			0.6,
+			0.5,
+			0.6,
+			B.pick(PETALS),
+			"SmoothPlastic",
+			{ solid = false, shadow = false }
+		)
+	end
+end
+
+-- The city's own flag: a yellow sun-diamond on two stripes.
+function P.flag(parent, x, z, height, ground, color)
+	local m = B.group("Flag", parent)
+	B.pole(m, x, ground, z, height, 0.34, C.white, "Metal", { solid = true })
+	B.ball(m, at(x, ground + height + 0.2, z), 0.8, 0.8, 0.8, C.amber, "Metal", { solid = false })
+	B.part(m, at(x + 3, ground + height - 1.2, z), 5.8, 1.9, 0.14, color, "Fabric", { solid = false })
+	B.part(m, at(x + 3, ground + height - 3.1, z), 5.8, 1.9, 0.14, C.white, "Fabric", { solid = false })
+	B.part(
+		m,
+		at(x + 3, ground + height - 2.15, z, 0, 0, 45),
+		1.5,
+		1.5,
+		0.2,
+		C.amber,
+		"Fabric",
+		{ solid = false, shadow = false }
+	)
+end
+
+-- A string of little flags between two points.
+function P.bunting(parent, from, to, count, sag)
+	local colors = { C.coral, C.amber, C.teal, C.white }
+	local previous = from
+	for index = 1, count do
+		local t = index / count
+		local point = from + (to - from) * t - V3.new(0, sag * 4 * t * (1 - t), 0)
+		B.rod(parent, previous, point, 0.07, C.white, "Fabric", { solid = false, shadow = false })
+		local middle = (previous + point) / 2
+		local across = if math.abs(to.X - from.X) > math.abs(to.Z - from.Z) then 0 else 90
+		B.part(
+			parent,
+			at(middle.X, middle.Y - 0.35, middle.Z, 0, across, 45),
+			0.85,
+			0.85,
+			0.06,
+			colors[(index - 1) % #colors + 1],
+			"Fabric",
+			{ solid = false, shadow = false }
+		)
+		previous = point
+	end
+end
+
 function P.bin(parent, x, z)
 	local m = B.group("Bin", parent)
-	B.pole(m, x, 0.3, z, 2.6, 1.5, B.rgb(44, 58, 48), "Metal", { solid = true })
+	B.pole(m, x, 0.3, z, 2.6, 1.5, B.rgb(84, 160, 128), "Metal", { solid = true })
 	B.pole(m, x, 2.9, z, 0.26, 1.7, C.black, "Metal", { solid = false })
 end
 
 function P.crate(parent, x, y, z, size, yaw)
 	local m = B.group("Crate", parent)
 	local cf = at(x, y + size / 2, z, 0, yaw or 0, 0)
-	local wood = B.tint(B.rgb(138, 108, 72), 0.05)
+	local wood = B.tint(B.rgb(222, 168, 108), 0.05)
 	B.part(m, cf, size - 0.2, size - 0.2, size - 0.2, wood, "WoodPlanks", { solid = true })
 	for _, sx in { -1, 1 } do
 		for _, sz in { -1, 1 } do
@@ -342,7 +430,7 @@ function P.pine(parent, x, z, scale, y)
 	local m = B.group("Pine", parent)
 	local h = 16 * scale
 	B.pole(m, x, y - 0.3, z, h * 0.9, 0.9 * scale, B.tint(C.bark, 0.03), "Wood", { solid = true })
-	local tone = B.tint(B.rgb(44, 66, 46), 0.03)
+	local tone = B.tint(B.rgb(92, 164, 104), 0.03)
 	for index = 0, 5 do
 		local t = index / 5
 		local size = (7.4 - 5.8 * t) * scale

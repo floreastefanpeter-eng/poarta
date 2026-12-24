@@ -42,7 +42,7 @@ function Tutorial.note(size: Vector2): Frame
 		Size = UDim2.fromOffset(size.X, size.Y),
 		BackgroundColor3 = Color3.fromRGB(250, 214, 96),
 		Rotation = 1.2,
-	}, { Kit.corner(2) })
+	}, { Kit.corner(10) })
 	Kit.label(`{step} / {STEPS}`, 15, {
 		Position = UDim2.fromOffset(14, 10),
 		Size = UDim2.new(1, -28, 0, 18),

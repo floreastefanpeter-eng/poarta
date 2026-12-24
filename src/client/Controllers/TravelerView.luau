@@ -8,11 +8,12 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Calendar = require(Shared.Util.Calendar)
 local Locale = require(Shared.Locale)
 local Net = require(Shared.Net)
 local Smuggling = require(Shared.Config.Smuggling)
 local Types = require(Shared.Types)
-local DocumentCard = require(script.Parent.Parent.UI.DocumentCard)
+local Portrait = require(script.Parent.Parent.UI.Portrait)
 local Kit = require(script.Parent.Parent.UI.Kit)
 local Sounds = require(script.Parent.Parent.Sounds)
 local Store = require(script.Parent.Parent.Store)
@@ -26,7 +27,7 @@ local gui: ScreenGui
 local card: Frame
 local statusLabel: TextLabel
 local papersButton: TextButton
-local papers: ScrollingFrame
+local papers: Frame
 local question: Frame
 local marker: { part: Part, gui: BillboardGui, label: TextLabel } -- over the window
 local papersOpen = true
@@ -80,6 +81,7 @@ end
 
 -- A row of pockets. Also used by the body search, with a mark on each.
 local POCKET = 54
+local PAPERS = 252 -- width of the sheet with your answers
 
 local function pocketRow(
 	parent: Instance,
@@ -103,7 +105,7 @@ local function pocketRow(
 			Size = UDim2.fromOffset(POCKET, POCKET),
 			LayoutOrder = index,
 			Parent = row,
-		}, { color = if good then Color.panel else Color.paperLine, size = 30, radius = 6 }, function()
+		}, { color = if good then Color.panel else Color.paperLine, size = 30, radius = 14 }, function()
 			if good and onDrop then
 				onDrop(good.id)
 			end
@@ -121,7 +123,7 @@ local function goodRow(order: number, good: Smuggling.Good, full: boolean, items
 		Size = UDim2.new(1, 0, 0, 38),
 		LayoutOrder = order,
 		Parent = card,
-	}, { color = Color.paper, radius = 4 }, function()
+	}, { color = Color.paper, radius = 10 }, function()
 		Net.fire("Pack", "add", good.id)
 	end)
 	button:SetAttribute("Disabled", full)
@@ -285,7 +287,7 @@ local function drawSearch(payload: any)
 		LayoutOrder = 3,
 		Parent = panel,
 	}, {
-		Kit.corner(6),
+		Kit.corner(12),
 		new("Frame", {
 			Name = "Zone",
 			AnchorPoint = Vector2.new(0.5, 0),
@@ -336,7 +338,7 @@ local function drawSearch(payload: any)
 		Parent = hint,
 	})
 	local key = hint:FindFirstChildOfClass("TextLabel") :: TextLabel
-	Kit.corner(4).Parent = key
+	Kit.corner(8).Parent = key
 	Kit.pad(12, 0).Parent = key
 	Kit.label(Locale.t("search.hint"), 18, {
 		AutomaticSize = Enum.AutomaticSize.X,
@@ -345,6 +347,88 @@ local function drawSearch(payload: any)
 		LayoutOrder = 2,
 		Parent = hint,
 	})
+end
+
+-- What a guard may ask, in one look: the answers from all your papers on one
+-- sheet. It has to fit on a phone without scrolling.
+local ASKED = { "purpose", "stay", "origin", "born", "job" }
+
+local function drawPapers(documents: { Types.Document })
+	Kit.clear(papers)
+	new("Frame", {
+		Size = UDim2.new(1, 0, 0, 38),
+		BackgroundColor3 = Color.panel,
+		Parent = papers,
+	}, { Kit.corner(16) })
+	new("Frame", {
+		Position = UDim2.fromOffset(0, 20),
+		Size = UDim2.new(1, 0, 0, 18),
+		BackgroundColor3 = Color.panel,
+		Parent = papers,
+	})
+	Kit.label(Locale.t("traveler.learn"), 20, {
+		Position = UDim2.fromOffset(16, 0),
+		Size = UDim2.new(1, -32, 0, 38),
+		FontFace = Kit.Font.title,
+		Parent = papers,
+	})
+	local passport = documents[1]
+	if passport.photo then
+		Portrait.new(passport.photo, {
+			Position = UDim2.fromOffset(14, 50),
+			Size = UDim2.fromOffset(66, 76),
+			Parent = papers,
+		}, { photo = true })
+	end
+	Kit.label(Locale.t("field.name"), 14, {
+		Position = UDim2.fromOffset(92, 60),
+		Size = UDim2.new(1, -104, 0, 18),
+		TextColor3 = Color.paperMuted,
+		Parent = papers,
+	})
+	Kit.label(tostring(passport.fields.name), 21, {
+		Position = UDim2.fromOffset(92, 80),
+		Size = UDim2.new(1, -104, 0, 28),
+		FontFace = Kit.Font.typed,
+		TextColor3 = Color.paperInk,
+		TextScaled = true,
+		Parent = papers,
+	})
+	local y = 138
+	for _, topic in ASKED do
+		for _, doc in documents do
+			local value = doc.fields[topic]
+			if value ~= nil then
+				if topic == "born" then
+					value = Calendar.year(value :: number)
+				end
+				new("Frame", {
+					Position = UDim2.fromOffset(14, y),
+					Size = UDim2.new(1, -28, 0, 1),
+					BackgroundColor3 = Color.paperLine,
+					Parent = papers,
+				})
+				Kit.label(Locale.t("ask." .. topic), 16, {
+					Position = UDim2.fromOffset(14, y),
+					Size = UDim2.new(0, 84, 0, 42),
+					TextColor3 = Color.paperMuted,
+					Parent = papers,
+				})
+				Kit.label(Locale.value((ANSWER_FORMATS :: any)[topic], value), 21, {
+					Position = UDim2.fromOffset(98, y + 7),
+					Size = UDim2.new(1, -112, 0, 28),
+					FontFace = Kit.Font.typed,
+					TextColor3 = Color.paperInk,
+					TextXAlignment = Enum.TextXAlignment.Right,
+					TextScaled = true,
+					Parent = papers,
+				})
+				y += 42
+				break
+			end
+		end
+	end
+	papers.Size = UDim2.fromOffset(PAPERS, y + 8)
 end
 
 local function pointAt(at: Vector3?)
@@ -370,12 +454,7 @@ local function refresh()
 	local name = state.documents[1].fields.name
 	if shownName ~= name then
 		shownName = name
-		Kit.clear(papers)
-		for index, doc in state.documents do
-			local paper = DocumentCard.new(doc, {})
-			paper.LayoutOrder = index
-			paper.Parent = papers
-		end
+		drawPapers(state.documents)
 		papersOpen = true
 	end
 	-- at the window you have to know them by heart
@@ -388,16 +467,20 @@ local function refresh()
 	-- the best moment of the run gets the biggest words
 	statusLabel.FontFace = if passed then Kit.Font.title else Kit.Font.bold
 	if passed and not wasPassed then
-		statusLabel.TextSize = 72
-		Kit.tween(statusLabel, 0.25, { TextSize = 48 })
+		statusLabel.Size = UDim2.fromOffset(0, 78)
+		Kit.pop(statusLabel, 0.5)
+		Kit.confetti(gui:FindFirstChild("Root") :: Frame)
 		Sounds.play("win")
 	elseif not passed then
-		statusLabel.TextSize = 24
+		statusLabel.Size = UDim2.fromOffset(0, 44)
 	end
+	statusLabel.TextSize = if passed then 44 else 22
+	statusLabel.BackgroundColor3 = if passed then Color.good else Color.ink
+	statusLabel.BackgroundTransparency = if passed then 0 else 0.14
 	wasPassed = passed
 	statusLabel.TextColor3 = if state.status == "Cell"
 		then Color.badText
-		elseif passed then Color.goodText
+		elseif passed then Color.text
 		elseif state.status == "Called" or state.status == "Inspected" then Color.warnText
 		else Color.text
 
@@ -420,6 +503,7 @@ function ask(topic: string?, options: { Types.FieldValue }?, seconds: number?)
 		return
 	end
 	Sounds.play("next")
+	Kit.pop(question)
 	Kit.label(Locale.t("question." .. topic), 30, {
 		FontFace = Kit.Font.title,
 		TextColor3 = Color.paperInk,
@@ -505,40 +589,40 @@ local function build()
 	gui.Enabled = false
 	card = new("Frame", {
 		Name = "Mission",
-		Position = UDim2.fromOffset(14, 80),
-		Size = UDim2.fromOffset(290, 0),
+		Position = UDim2.fromOffset(14, 90),
+		Size = UDim2.fromOffset(300, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundColor3 = Color.paper,
 		Parent = root,
-	}, { Kit.corner(4), Kit.pad(16, 12), Kit.list(6) })
-	statusLabel = Kit.label("", 24, {
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -14),
-		Size = UDim2.fromOffset(640, 62),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		FontFace = Kit.Font.bold,
-		TextStrokeTransparency = 0.45,
-		Parent = root,
-	})
+	}, { Kit.corner(16), Kit.pad(16, 12), Kit.list(4) })
+	statusLabel = Kit.chip(
+		Kit.label("", 24, {
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(0.5, 0, 1, -14),
+			Size = UDim2.fromOffset(640, 44),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			FontFace = Kit.Font.bold,
+			Parent = root,
+		}),
+		22
+	)
 	papersButton = Kit.button("", {
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -14, 0, 80),
-		Size = UDim2.fromOffset(232, 40),
+		Position = UDim2.new(1, -14, 0, 90),
+		Size = UDim2.fromOffset(PAPERS, 40),
 		Parent = root,
 	}, { color = Color.panel, size = 17 }, function()
 		papersOpen = not papers.Visible
 		refresh()
 	end)
-	papers = new("ScrollingFrame", {
+	papers = new("Frame", {
+		Name = "Papers",
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -14, 0, 128),
-		Size = UDim2.new(0, 232, 1, -142),
-		BackgroundTransparency = 1,
-		ScrollBarThickness = 0,
-		CanvasSize = UDim2.new(),
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		Position = UDim2.new(1, -14, 0, 138),
+		Size = UDim2.fromOffset(PAPERS, 320),
+		BackgroundColor3 = Color.paper,
 		Parent = root,
-	}, { Kit.list(10) })
+	}, { Kit.corner(16) })
 
 	local _, top = Kit.screen("Question", 40)
 	question = new("Frame", {
@@ -549,11 +633,11 @@ local function build()
 		BackgroundColor3 = Color.paper,
 		Visible = false,
 		Parent = top,
-	}, { Kit.corner(6), Kit.pad(20, 14), Kit.list(8) })
+	}, { Kit.corner(20), Kit.pad(22, 16), Kit.list(8) })
 
 	local searchGui, searchRoot = Kit.screen("Search", 41)
 	searchGui.Enabled = false
-	Kit.scrim(searchRoot, "Bottom", 420, 0.85)
+	Kit.scrim(searchRoot, "Bottom", 420, 0.5)
 	-- the whole screen is the button: no aiming while the clock runs
 	local tap: TextButton = new("TextButton", {
 		Name = "Tap",
@@ -581,7 +665,7 @@ local function build()
 			AutomaticSize = Enum.AutomaticSize.Y,
 			BackgroundColor3 = Color.paper,
 			Parent = searchRoot,
-		}, { Kit.corner(6), Kit.pad(24, 16), Kit.list(12) }),
+		}, { Kit.corner(20), Kit.pad(24, 18), Kit.list(12) }),
 		marker = nil,
 		from = 0,
 		speed = 0,

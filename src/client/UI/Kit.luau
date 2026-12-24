@@ -9,26 +9,26 @@ local TweenService = game:GetService("TweenService")
 local Kit = {}
 
 -- One rule for the whole interface: what you READ is on paper, what you PRESS
--- is dark or colored. Nothing else gets a box.
+-- is blue or colored. White words over the world sit in a dark pill (chip).
 Kit.Color = {
-	ink = Color3.fromRGB(12, 16, 22),
-	panel = Color3.fromRGB(24, 31, 40), -- quiet buttons
-	raised = Color3.fromRGB(44, 54, 66),
-	line = Color3.fromRGB(58, 72, 88),
+	ink = Color3.fromRGB(20, 32, 52), -- the navy of the gate's signs, darker
+	panel = Color3.fromRGB(42, 66, 102), -- quiet buttons
+	raised = Color3.fromRGB(54, 82, 122),
+	line = Color3.fromRGB(74, 98, 132),
 	text = Color3.fromRGB(240, 243, 245),
 	muted = Color3.fromRGB(178, 189, 199),
-	amber = Color3.fromRGB(238, 168, 44), -- the color of the barrier
-	good = Color3.fromRGB(38, 128, 80),
-	goodText = Color3.fromRGB(122, 216, 160),
-	warn = Color3.fromRGB(176, 106, 14),
-	warnText = Color3.fromRGB(248, 200, 108),
-	bad = Color3.fromRGB(184, 48, 42),
-	badText = Color3.fromRGB(250, 140, 128),
+	amber = Color3.fromRGB(255, 190, 66), -- the color of the barrier
+	good = Color3.fromRGB(28, 132, 88),
+	goodText = Color3.fromRGB(132, 230, 172),
+	warn = Color3.fromRGB(184, 102, 10),
+	warnText = Color3.fromRGB(255, 212, 118),
+	bad = Color3.fromRGB(206, 58, 50),
+	badText = Color3.fromRGB(255, 158, 146),
 	uv = Color3.fromRGB(104, 70, 220),
-	paper = Color3.fromRGB(233, 236, 231), -- cool grey of an official form
-	paperLine = Color3.fromRGB(196, 203, 198),
-	paperInk = Color3.fromRGB(26, 34, 44),
-	paperMuted = Color3.fromRGB(88, 99, 107),
+	paper = Color3.fromRGB(255, 251, 242), -- warm white, like the hall
+	paperLine = Color3.fromRGB(226, 217, 200),
+	paperInk = Color3.fromRGB(32, 42, 62),
+	paperMuted = Color3.fromRGB(98, 104, 120),
 }
 
 Kit.Font = {
@@ -79,6 +79,18 @@ local new = Kit.new
 
 function Kit.corner(radius: number): UICorner
 	return new("UICorner", { CornerRadius = UDim.new(0, radius) })
+end
+
+-- White words need a dark ground now that the world is bright: a small pill,
+-- as wide as its text.
+function Kit.chip(label: TextLabel, x: number?): TextLabel
+	label.BackgroundColor3 = Kit.Color.ink
+	label.BackgroundTransparency = 0.14
+	label.AutomaticSize = Enum.AutomaticSize.X
+	label.Size = UDim2.fromOffset(0, label.Size.Y.Offset)
+	Kit.corner(14).Parent = label
+	Kit.pad(x or 14, 0).Parent = label
+	return label
 end
 
 function Kit.stroke(color: Color3, thickness: number?, transparency: number?): UIStroke
@@ -145,6 +157,45 @@ function Kit.tween(object: Instance, time: number, goal: Props, style: Enum.Easi
 	return tween
 end
 
+-- A panel that arrives with a little bounce.
+function Kit.pop(object: GuiObject, from: number?)
+	local scale = object:FindFirstChildOfClass("UIScale") or new("UIScale", { Parent = object })
+	scale.Scale = from or 0.86
+	Kit.tween(scale, 0.28, { Scale = 1 }, Enum.EasingStyle.Back)
+end
+
+local PARTY = {
+	Color3.fromRGB(255, 190, 66),
+	Color3.fromRGB(78, 172, 164),
+	Color3.fromRGB(240, 132, 104),
+	Color3.fromRGB(255, 251, 242),
+}
+
+-- Paper snippets from the top of the screen. Only for the really good moments.
+function Kit.confetti(parent: Instance)
+	for index = 1, 36 do
+		local x = math.random()
+		local bit = new("Frame", {
+			Name = "Confetti",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(x, -0.06),
+			Size = UDim2.fromOffset(math.random(7, 13), math.random(10, 18)),
+			Rotation = math.random(0, 180),
+			BackgroundColor3 = PARTY[index % #PARTY + 1],
+			ZIndex = 20,
+			Parent = parent,
+		}, { Kit.corner(2) })
+		local time = 1.4 + math.random() * 1.2
+		local fall = Kit.tween(bit, time, {
+			Position = UDim2.fromScale(x + (math.random() - 0.5) * 0.24, 1.08),
+			Rotation = math.random(-540, 540),
+		}, Enum.EasingStyle.Sine)
+		fall.Completed:Connect(function()
+			bit:Destroy()
+		end)
+	end
+end
+
 export type ButtonStyle = { color: Color3?, textColor: Color3?, size: number?, font: Font?, radius: number? }
 
 -- Every button: hover on a mouse, press on touch, focus for a gamepad.
@@ -162,7 +213,24 @@ function Kit.button(text: string, props: Props, style: ButtonStyle?, onClick: ((
 	for key, value in props do
 		merged[key] = value
 	end
-	local button: TextButton = new("TextButton", merged, { Kit.corner(look.radius or 6) })
+	local button: TextButton = new("TextButton", merged, { Kit.corner(look.radius or 11) })
+	-- a darker lip along the bottom: it looks like something you can push
+	local height = button.Size.Y.Offset
+	if base ~= Kit.Color.paper and base ~= Kit.Color.paperLine and height >= 36 then
+		local lip = 1 - 4 / height
+		local shadow = Color3.fromRGB(196, 196, 204)
+		new("UIGradient", {
+			Name = "Lip",
+			Rotation = 90,
+			Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+				ColorSequenceKeypoint.new(lip, Color3.new(1, 1, 1)),
+				ColorSequenceKeypoint.new(lip + 0.004, shadow),
+				ColorSequenceKeypoint.new(1, shadow),
+			}),
+			Parent = button,
+		})
+	end
 	local scale = new("UIScale", { Scale = 1, Parent = button })
 	local function shade(amount: number)
 		if button:GetAttribute("Disabled") then
@@ -353,7 +421,7 @@ function Kit.modal(name: string, title: string, size: Vector2, onClose: () -> ()
 		Name = "Shade",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = Kit.Color.ink,
-		BackgroundTransparency = 0.35,
+		BackgroundTransparency = 0.45,
 		Selectable = false,
 		Parent = root,
 	})
@@ -369,7 +437,7 @@ function Kit.modal(name: string, title: string, size: Vector2, onClose: () -> ()
 		Size = UDim2.fromOffset(size.X, size.Y),
 		BackgroundColor3 = Kit.Color.paper,
 		Parent = root,
-	}, { Kit.corner(6) })
+	}, { Kit.corner(20) })
 	local heading = Kit.label(title, 30, {
 		Name = "Title",
 		FontFace = Kit.Font.title,

@@ -13,33 +13,59 @@ function B.rgb(r, g, b)
 	return Color3.fromRGB(r, g, b)
 end
 
+-- A toy-like town in morning light: warm, clean, soft. The people wear strong
+-- colors, so walls and floors stay light and quiet behind them.
 B.C = {
-	asphalt = B.rgb(62, 63, 66),
-	asphaltNew = B.rgb(48, 49, 52),
-	concrete = B.rgb(158, 155, 148),
-	concreteDark = B.rgb(112, 111, 108),
-	concreteLight = B.rgb(188, 185, 177),
-	curb = B.rgb(174, 171, 163),
-	paving = B.rgb(142, 138, 131),
-	steel = B.rgb(98, 103, 108),
-	steelDark = B.rgb(48, 51, 55),
-	black = B.rgb(24, 25, 27),
-	white = B.rgb(224, 224, 220),
-	paintWhite = B.rgb(206, 206, 200),
-	amber = B.rgb(214, 148, 38),
-	red = B.rgb(164, 36, 34),
-	navy = B.rgb(33, 46, 68),
-	glass = B.rgb(118, 142, 152),
-	glassDark = B.rgb(40, 50, 56),
-	wood = B.rgb(116, 84, 56),
-	grass = B.rgb(86, 104, 62),
-	leaf = B.rgb(66, 92, 48),
-	leafDark = B.rgb(50, 74, 42),
-	bark = B.rgb(82, 66, 50),
+	asphalt = B.rgb(98, 106, 122),
+	asphaltNew = B.rgb(86, 94, 110),
+	concrete = B.rgb(226, 214, 194),
+	concreteDark = B.rgb(178, 166, 152),
+	concreteLight = B.rgb(248, 240, 226),
+	curb = B.rgb(232, 226, 214),
+	paving = B.rgb(222, 210, 190),
+	steel = B.rgb(176, 188, 198),
+	steelDark = B.rgb(66, 82, 104),
+	black = B.rgb(40, 46, 58),
+	white = B.rgb(250, 248, 242),
+	paintWhite = B.rgb(246, 246, 240),
+	amber = B.rgb(250, 184, 62),
+	red = B.rgb(226, 86, 74),
+	navy = B.rgb(40, 78, 124),
+	teal = B.rgb(78, 172, 164),
+	coral = B.rgb(240, 132, 104),
+	tealDark = B.rgb(24, 122, 122),
+	coralDark = B.rgb(206, 82, 62),
+	glass = B.rgb(168, 218, 232),
+	glassDark = B.rgb(92, 134, 160),
+	wood = B.rgb(204, 148, 98),
+	grass = B.rgb(136, 190, 100),
+	leaf = B.rgb(110, 178, 88),
+	leafDark = B.rgb(78, 150, 92),
+	bark = B.rgb(146, 108, 80),
 	warm = B.rgb(255, 214, 160),
-	cool = B.rgb(222, 236, 255),
-	floor = B.rgb(150, 152, 150),
-	plaster = B.rgb(206, 203, 194),
+	cool = B.rgb(255, 248, 236),
+	floor = B.rgb(236, 230, 218),
+	plaster = B.rgb(250, 240, 222),
+}
+
+-- Materials with a photographic grain look dirty next to block people, so big
+-- surfaces are plain. Brick, wood, tiles and cobbles keep their pattern.
+local PLAIN = {
+	Concrete = true,
+	Plaster = true,
+	Metal = true,
+	CorrodedMetal = true,
+	Asphalt = true,
+	Limestone = true,
+	Ground = true,
+	Grass = true,
+	Fabric = true,
+	Rock = true,
+	Rubber = true,
+	Leather = true,
+	Pebble = true,
+	ClayRoofTiles = true,
+	Wood = true,
 }
 
 -- xyz, optional rotation in degrees
@@ -69,7 +95,8 @@ function B.part(parent, cf, sx, sy, sz, color, material, opts)
 	part.Size = Vector3.new(sx, sy, sz)
 	part.CFrame = cf
 	part.Color = color
-	part.Material = Enum.Material[material or "Concrete"]
+	material = material or "Concrete"
+	part.Material = Enum.Material[if PLAIN[material] then "SmoothPlastic" else material]
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
 	if opts.shape then

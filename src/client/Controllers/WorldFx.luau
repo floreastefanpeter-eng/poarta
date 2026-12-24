@@ -139,6 +139,18 @@ end
 
 local lampsOn: boolean? = nil
 
+-- What project.json says is the look of the day; the night is darker and bluer.
+local DAY = {
+	Ambient = Lighting.Ambient,
+	OutdoorAmbient = Lighting.OutdoorAmbient,
+	Brightness = Lighting.Brightness,
+	ExposureCompensation = Lighting.ExposureCompensation,
+}
+local NIGHT = {
+	Ambient = Color3.fromRGB(64, 66, 84),
+	OutdoorAmbient = Color3.fromRGB(78, 86, 118),
+}
+
 local function isDark(): boolean
 	local clock = Lighting.ClockTime
 	return clock < 6.9 or clock > 17.8 or workspace:GetAttribute("Weather") == "Storm"
@@ -175,6 +187,8 @@ local function lights()
 		local on = isDark() and not blackout
 		if on ~= lampsOn then
 			lampsOn = on
+			local mood = if isDark() then NIGHT else DAY
+			Kit.tween(Lighting, 4, { Ambient = mood.Ambient, OutdoorAmbient = mood.OutdoorAmbient })
 			for _, item in CollectionService:GetTagged("NightLight") do
 				if not item:HasTag("LitWindow") then
 					setLamp(item, on)
@@ -195,6 +209,11 @@ local function lights()
 	end)
 	Lighting:GetPropertyChangedSignal("ClockTime"):Connect(apply)
 	workspace:GetAttributeChangedSignal("Weather"):Connect(apply)
+	local graded = Lighting:FindFirstChild("Grade") :: ColorCorrectionEffect?
+	local clear = {
+		Brightness = if graded then graded.Brightness else 0,
+		Contrast = if graded then graded.Contrast else 0,
+	}
 	workspace:GetAttributeChangedSignal("Blackout"):Connect(function()
 		lampsOn = nil
 		apply()
@@ -202,7 +221,7 @@ local function lights()
 		local grade = Lighting:FindFirstChild("Grade")
 		if grade and grade:IsA("ColorCorrectionEffect") then
 			local dark = workspace:GetAttribute("Blackout") == true
-			Kit.tween(grade, 0.3, { Brightness = if dark then -0.12 else 0.01, Contrast = if dark then 0.2 else 0.09 })
+			Kit.tween(grade, 0.3, if dark then { Brightness = -0.12, Contrast = 0.2 } else clear)
 		end
 	end)
 	apply()
@@ -273,18 +292,17 @@ local function weather()
 				}
 				else calm
 		):Play()
-		TweenService:Create(Lighting, TweenInfo.new(6), { Brightness = if storm then 1 else 2.6 }):Play()
+		TweenService:Create(Lighting, TweenInfo.new(6), { Brightness = if storm then 1 else DAY.Brightness }):Play()
 		while workspace:GetAttribute("Weather") == "Storm" do
 			task.wait(math.random(9, 20))
 			if workspace:GetAttribute("Weather") == "Storm" then
-				local before = Lighting.ExposureCompensation
 				Lighting.ExposureCompensation = 1.1
 				task.wait(0.07)
-				Lighting.ExposureCompensation = before
+				Lighting.ExposureCompensation = DAY.ExposureCompensation
 				task.wait(0.09)
 				Lighting.ExposureCompensation = 0.7
 				task.wait(0.05)
-				Lighting.ExposureCompensation = 0.1
+				Lighting.ExposureCompensation = DAY.ExposureCompensation
 			end
 		end
 	end)

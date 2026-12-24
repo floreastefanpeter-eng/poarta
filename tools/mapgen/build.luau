@@ -79,12 +79,12 @@ outside(geometry, placeVehicle)
 
 local parked = B.group("Parked", geometry)
 local paints = {
-	B.rgb(104, 22, 26),
-	B.rgb(30, 52, 88),
-	B.rgb(196, 198, 200),
-	B.rgb(40, 42, 46),
-	B.rgb(120, 96, 66),
-	B.rgb(70, 82, 74),
+	B.rgb(222, 84, 76),
+	B.rgb(76, 138, 206),
+	B.rgb(250, 248, 242),
+	B.rgb(255, 196, 84),
+	B.rgb(112, 190, 172),
+	B.rgb(240, 150, 176),
 }
 for index, p in
 	{

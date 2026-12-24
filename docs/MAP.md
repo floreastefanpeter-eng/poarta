@@ -21,4 +21,6 @@ Tags: `Gate` (lets stamped players and NPCs through), `BarrierArm`, `NightLight`
 
 `lune run tests/map` walks every path and reports what is in the way.
 
+**Look.** A toy-like town in morning light. All colors are in `B.C` (`tools/mapgen/lib.luau`); materials listed in `PLAIN` become smooth plastic so the world matches the block people. Booth A is teal, booth B is coral, on the signs, the counters and the ropes. Day light is set in `default.project.json`, night light in `WorldFx` (`NIGHT`).
+
 **Vehicles** are models in `assets/Vehicles.rbxm`: `Root` is anchored, everything else is welded to it. Parts tagged `Paint` take the color of the car, the label `PlateText` shows the plate, `DriverSeat` marks the driver's head. A better model only needs the same names.

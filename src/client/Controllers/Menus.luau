@@ -80,7 +80,7 @@ local function oddsRow(parent: Instance, order: number, row: any): Frame
 		BackgroundTransparency = 1,
 		LayoutOrder = order,
 		Parent = parent,
-	}, { Kit.corner(4) })
+	}, { Kit.corner(10) })
 	local font = if mine then Kit.Font.bold else Kit.Font.body
 	Kit.label(row.name, 17, {
 		Name = "Player",
@@ -151,7 +151,7 @@ local function drawMine(parent: Frame, odds: Store.Odds, role: string?)
 			BackgroundColor3 = if guard then Color.amber else Color.panel,
 			ClipsDescendants = true,
 			Parent = parent,
-		}, { Kit.corner(8) })
+		}, { Kit.corner(16) })
 		Portrait.new(LOOKS[role], {
 			AnchorPoint = Vector2.new(1, 1),
 			Position = UDim2.new(1, -2, 1, 0),
@@ -219,15 +219,15 @@ local function drawRoles()
 	if not roleGui.Enabled or not odds then
 		return
 	end
-	Kit.scrim(roleRoot, "Bottom", 340, 0.88)
 	local alone = #odds.rows <= 1
 	local holder = new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -26),
-		Size = UDim2.fromOffset(760, 226),
-		BackgroundTransparency = 1,
+		Position = UDim2.new(0.5, 0, 1, -22),
+		Size = UDim2.fromOffset(816, 270),
+		BackgroundColor3 = Color.ink,
+		BackgroundTransparency = 0.08,
 		Parent = roleRoot,
-	})
+	}, { Kit.corner(24), Kit.pad(28, 20) })
 	Kit.label(Locale.t("draw.title"), 28, {
 		Size = UDim2.new(1, 0, 0, 38),
 		FontFace = Kit.Font.title,
@@ -284,6 +284,10 @@ local function drawRoles()
 			light(frames[index], row.picked)
 		end
 		drawMine(left, odds, mine)
+		Kit.pop(left:FindFirstChild(mine) :: Frame)
+		if mine == "Guard" then
+			Kit.confetti(roleRoot)
+		end
 		Sounds.play(if mine == "Guard" then "win" else "stamp")
 		task.wait(GameConfig.Roles.DrawSeconds - 2.4)
 		if token == drawToken then
@@ -670,6 +674,9 @@ local function drawDaily()
 		-- first the stamp, then the truth
 		task.delay(0.6, function()
 			verdictLabel.Visible = Store.daily == state
+			if verdictLabel.Visible then
+				Kit.pop(verdictLabel)
+			end
 		end)
 	elseif stage == "Closed" then
 		dailyGui.Enabled = false
@@ -732,14 +739,15 @@ local function build()
 	_, top = Kit.screen("DailyBar", 14)
 	dailyBarLabel = Kit.label("", 17, {
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 44),
-		Size = UDim2.fromOffset(400, 24),
+		Position = UDim2.new(0.5, 0, 0, 56),
+		Size = UDim2.fromOffset(400, 32),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextColor3 = Color.warnText,
 		FontFace = Kit.Font.bold,
 		Visible = false,
 		Parent = top,
 	})
+	Kit.chip(dailyBarLabel)
 	verdictLabel = Kit.label("", 38, {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.45),
@@ -753,7 +761,7 @@ local function build()
 		Visible = false,
 		Parent = top,
 	})
-	Kit.corner(6).Parent = verdictLabel
+	Kit.corner(20).Parent = verdictLabel
 	Kit.pad(24, 16).Parent = verdictLabel
 end
 

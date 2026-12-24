@@ -10,7 +10,7 @@ local at = B.at
 local TRIM = B.rgb(30, 31, 33)
 local RUBBER = B.rgb(26, 26, 27)
 local INTERIOR = B.rgb(52, 50, 48)
-local PAINT = B.rgb(150, 152, 156)
+local PAINT = B.rgb(196, 200, 206)
 
 local function finish(model, driverX, driverY, driverZ)
 	local seat = B.part(model, at(driverX, driverY, driverZ), 0.4, 0.4, 0.4, C.black, "SmoothPlastic", {
@@ -790,8 +790,8 @@ end
 local function bus()
 	local model = B.group("Bus")
 	local W, L = 8.6, 36
-	local red = B.rgb(150, 44, 38)
-	local cream = B.rgb(222, 214, 194)
+	local red = B.rgb(236, 92, 78)
+	local cream = B.rgb(255, 244, 218)
 	B.part(model, at(0, 3, 0), W, 3.6, L, red, "SmoothPlastic", { reflect = 0.05 })
 	B.part(model, at(0, 9.7, 0), W, 1.2, L, cream, "SmoothPlastic", { reflect = 0.05 })
 	B.part(model, at(0, 10.4, 0), W - 1, 0.4, L - 1, cream, "SmoothPlastic", { solid = false })

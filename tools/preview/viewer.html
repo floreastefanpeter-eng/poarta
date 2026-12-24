@@ -109,7 +109,7 @@ window.shoot = (o) => {
   renderer.setSize(o.w, o.h); camera.aspect = o.w / o.h; camera.fov = o.fov || 60; camera.updateProjectionMatrix();
   camera.position.set(...o.from); camera.lookAt(...o.to);
   const night = !!o.night;
-  scene.background = new THREE.Color(night ? 0x0c1420 : 0xb4c4d4);
+  scene.background = new THREE.Color(night ? 0x0c1420 : 0xa6d0ee);
   scene.fog = new THREE.Fog(scene.background, night ? 60 : 160, o.fog || 620);
   sun.intensity = night ? 0.25 : 3.4; hemi.intensity = night ? 0.35 : 1.5;
   renderer.toneMappingExposure = night ? 1.3 : 0.85;
@@ -118,10 +118,11 @@ window.shoot = (o) => {
   const S = o.shadow || 130; Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 620 });
   sun.shadow.camera.updateProjectionMatrix();
   added.forEach(l => scene.remove(l)); added = [];
-  if (night) {
-    const near = window.allLights.map(l => [l, new THREE.Vector3(...l.p).distanceTo(t)]).sort((a, b) => a[1] - b[1]).slice(0, 26);
+  {
+    // by day only the lamps that are always on
+    const near = window.allLights.filter(l => night || !l.night).map(l => [l, new THREE.Vector3(...l.p).distanceTo(t)]).sort((a, b) => a[1] - b[1]).slice(0, 26);
     for (const [l] of near) {
-      const pl = new THREE.PointLight(new THREE.Color(...l.c), l.brightness * 90, l.range * 1.6, 1.8);
+      const pl = new THREE.PointLight(new THREE.Color(...l.c), l.brightness * (night ? 90 : 34), l.range * 1.6, 1.8);
       pl.position.set(l.p[0], l.p[1] - 0.8, l.p[2]); scene.add(pl); added.push(pl);
     }
   }

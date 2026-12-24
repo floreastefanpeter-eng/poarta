@@ -9,17 +9,17 @@ local V3 = B.roblox.Vector3
 local at = B.at
 
 local PLASTERS = {
-	B.rgb(198, 178, 142),
-	B.rgb(186, 158, 128),
-	B.rgb(176, 180, 168),
-	B.rgb(202, 190, 170),
-	B.rgb(160, 132, 112),
-	B.rgb(150, 158, 164),
-	B.rgb(192, 164, 118),
+	B.rgb(250, 214, 140), -- butter
+	B.rgb(244, 172, 140), -- peach
+	B.rgb(166, 212, 190), -- mint
+	B.rgb(248, 232, 204), -- cream
+	B.rgb(236, 146, 126), -- salmon
+	B.rgb(158, 198, 222), -- sky
+	B.rgb(240, 196, 204), -- rose
 }
-local BRICKS = { B.rgb(128, 78, 62), B.rgb(112, 74, 60), B.rgb(146, 98, 74) }
-local ROOFS = { B.rgb(122, 66, 48), B.rgb(98, 58, 46), B.rgb(72, 74, 78) }
-local AWNINGS = { B.rgb(120, 32, 34), B.rgb(30, 78, 62), B.rgb(34, 54, 92), B.rgb(176, 112, 36) }
+local BRICKS = { B.rgb(204, 116, 92), B.rgb(188, 104, 88), B.rgb(218, 138, 104) }
+local ROOFS = { B.rgb(214, 104, 76), B.rgb(188, 88, 74), B.rgb(96, 116, 142) }
+local AWNINGS = { B.rgb(224, 82, 76), B.rgb(64, 160, 130), B.rgb(66, 122, 188), B.rgb(248, 176, 62) }
 
 -- One facade element: frame, glass, sill, sometimes shutters or a lit room.
 local function window(m, cf, w, h, frame, lit, shutters)
@@ -266,7 +266,7 @@ local function building(root, cf, width, depth, opts)
 					sw,
 					0.16,
 					4.2,
-					if index % 2 == 0 then B.rgb(222, 214, 196) else opts.awning,
+					if index % 2 == 0 then B.rgb(255, 250, 238) else opts.awning,
 					"Fabric",
 					{ solid = false }
 				)
@@ -276,7 +276,7 @@ local function building(root, cf, width, depth, opts)
 					sw,
 					0.7,
 					0.1,
-					if index % 2 == 0 then B.rgb(222, 214, 196) else opts.awning,
+					if index % 2 == 0 then B.rgb(255, 250, 238) else opts.awning,
 					"Fabric",
 					{ solid = false, shadow = false }
 				)
@@ -296,7 +296,7 @@ local function building(root, cf, width, depth, opts)
 					3.8,
 					8,
 					0.3,
-					opts.door or B.rgb(72, 46, 34),
+					opts.door or B.rgb(150, 96, 66),
 					"Wood",
 					{ solid = false, name = "Door" }
 				)
@@ -485,7 +485,7 @@ end
 local function streets(root)
 	local m = B.group("CityStreets", root)
 	-- ground slab of the city
-	B.part(m, at(0, -0.72, -180), 430, 1, 356, B.rgb(120, 118, 112), "Pavement", { shadow = false })
+	B.part(m, at(0, -0.72, -180), 430, 1, 356, B.rgb(214, 204, 186), "Pavement", { shadow = false })
 	for _, z in { -125, -215 } do
 		for _, side in { -1, 1 } do
 			for index = 0, 3 do
@@ -560,7 +560,7 @@ local function mainStreet(root)
 		roof = "flat",
 		name = "Workshop",
 	})
-	block(m, -1, -186, 28, 34, { floors = 4, color = p(), roof = "gable", shutters = B.rgb(52, 82, 70) })
+	block(m, -1, -186, 28, 34, { floors = 4, color = p(), roof = "gable", shutters = B.rgb(82, 154, 132) })
 	-- east side
 	block(m, 1, -58, 30, 34, { floors = 4, color = BRICKS[2], material = "Brick", roof = "flat" })
 	block(
@@ -579,7 +579,7 @@ local function mainStreet(root)
 		34,
 		{ floors = 4, color = p(), shop = "HOTEL AURORA", awning = AWNINGS[1], roof = "flat", balconies = true }
 	)
-	block(m, 1, -186, 28, 34, { floors = 3, color = p(), roof = "gable", shutters = B.rgb(96, 48, 40) })
+	block(m, 1, -186, 28, 34, { floors = 3, color = p(), roof = "gable", shutters = B.rgb(200, 90, 78) })
 
 	-- green cross of the clinic
 	local cross = at(29.2, 17, -80, 0, 90, 0)
@@ -630,8 +630,8 @@ local function mainStreet(root)
 	end
 	-- news kiosk with the screen that shows what your decisions did
 	local k = B.group("NewsKiosk", m)
-	B.part(k, at(26.4, 4.4, -38), 6, 8, 5, B.rgb(36, 66, 56), "Metal")
-	B.part(k, at(26.4, 8.8, -38), 7.4, 0.8, 6.4, B.rgb(28, 52, 44), "Metal", { solid = false })
+	B.part(k, at(26.4, 4.4, -38), 6, 8, 5, B.rgb(72, 156, 132), "Metal")
+	B.part(k, at(26.4, 8.8, -38), 7.4, 0.8, 6.4, B.rgb(52, 128, 110), "Metal", { solid = false })
 	B.part(
 		k,
 		at(23.3, 4.6, -38),
@@ -677,7 +677,7 @@ local function sideStreets(root)
 				material = nil,
 				roof = if B.rand() < 0.5 then "gable" else "flat",
 				shutters = if B.rand() < 0.4
-					then B.pick({ B.rgb(52, 82, 70), B.rgb(60, 70, 92), B.rgb(96, 48, 40) })
+					then B.pick({ B.rgb(82, 154, 132), B.rgb(92, 128, 176), B.rgb(200, 90, 78) })
 					else nil,
 			})
 		end
@@ -704,8 +704,8 @@ local function landmarks(root)
 	local m = B.group("Landmarks", root)
 	-- warehouse (west end of Station Street)
 	local w = B.group("Warehouse", m)
-	local rust = B.rgb(108, 78, 62)
-	B.part(w, at(-126, 9, -252), 52, 18, 44, B.rgb(116, 122, 124), "Metal")
+	local rust = B.rgb(196, 140, 108)
+	B.part(w, at(-126, 9, -252), 52, 18, 44, B.rgb(150, 188, 200), "Metal")
 	for index = 0, 16 do
 		B.part(
 			w,
@@ -713,7 +713,7 @@ local function landmarks(root)
 			1.2,
 			18,
 			0.3,
-			B.rgb(104, 110, 112),
+			B.rgb(134, 174, 188),
 			"Metal",
 			{ solid = false, shadow = false }
 		)
@@ -730,7 +730,7 @@ local function landmarks(root)
 			{ solid = false }
 		)
 	end
-	B.part(w, at(-126, 7, -229.6), 14, 14, 0.4, B.rgb(74, 80, 84), "Metal", { solid = false })
+	B.part(w, at(-126, 7, -229.6), 14, 14, 0.4, B.rgb(96, 124, 146), "Metal", { solid = false })
 	for index = 0, 8 do
 		B.part(
 			w,
@@ -743,24 +743,24 @@ local function landmarks(root)
 			{ solid = false, shadow = false }
 		)
 	end
-	B.sign(w, at(-126, 16, -229.5, 0, 180, 0), 18, 2.2, "DEPOT 7", { back = B.rgb(84, 88, 90), depth = 0.2 })
+	B.sign(w, at(-126, 16, -229.5, 0, 180, 0), 18, 2.2, "DEPOT 7", { back = B.rgb(74, 104, 132), depth = 0.2 })
 	P.crate(w, -112, 0, -224, 4.2, 12)
 	P.crate(w, -108, 0, -226, 3.4, 40)
 	P.crate(w, -111.6, 4.2, -224.2, 3, 30)
-	P.barrel(w, -140, 0, -226, B.rgb(44, 72, 96))
+	P.barrel(w, -140, 0, -226, B.rgb(76, 138, 186))
 	P.barrel(w, -142.4, 0, -225.4, rust)
-	P.container(w, -160, 0, -232, 20, B.rgb(120, 52, 40), "OSTRA LINE")
+	P.container(w, -160, 0, -232, 20, B.rgb(226, 104, 82), "OSTRA LINE")
 
 	-- power station (east end)
 	local e = B.group("PowerStation", m)
-	B.part(e, at(140, 0.02, -254), 60, 0.3, 48, B.rgb(116, 112, 104), "Pebble", { solid = false, shadow = false })
+	B.part(e, at(140, 0.02, -254), 60, 0.3, 48, B.rgb(214, 202, 178), "Pebble", { solid = false, shadow = false })
 	P.chainFence(e, 110, -230, 132, -230, 9)
 	P.chainFence(e, 146, -230, 170, -230, 9)
 	P.chainFence(e, 110, -230, 110, -278, 9)
 	P.chainFence(e, 170, -230, 170, -278, 9)
 	for index = 0, 2 do
 		local x = 122 + index * 17
-		B.part(e, at(x, 3.4, -250), 7, 6.6, 9, B.rgb(116, 126, 122), "Metal")
+		B.part(e, at(x, 3.4, -250), 7, 6.6, 9, B.rgb(156, 204, 190), "Metal")
 		for fin = 0, 6 do
 			B.part(
 				e,
@@ -768,7 +768,7 @@ local function landmarks(root)
 				0.9,
 				5.4,
 				0.3,
-				B.rgb(98, 108, 104),
+				B.rgb(120, 172, 160),
 				"Metal",
 				{ solid = false, shadow = false }
 			)
@@ -778,7 +778,7 @@ local function landmarks(root)
 				0.9,
 				5.4,
 				0.3,
-				B.rgb(98, 108, 104),
+				B.rgb(120, 172, 160),
 				"Metal",
 				{ solid = false, shadow = false }
 			)
@@ -792,7 +792,7 @@ local function landmarks(root)
 					-250,
 					0.4,
 					1 - ring * 0.12,
-					B.rgb(120, 70, 50),
+					B.rgb(214, 124, 88),
 					"SmoothPlastic",
 					{ solid = false, shadow = false }
 				)
@@ -825,7 +825,7 @@ local function landmarks(root)
 		end
 	end
 	B.part(e, at(140, 17.4, -266), 50, 0.8, 3.4, C.steel, "Metal", { solid = false })
-	B.part(e, at(156, 5, -268), 14, 10, 12, B.rgb(150, 146, 136), "Concrete")
+	B.part(e, at(156, 5, -268), 14, 10, 12, B.rgb(232, 220, 198), "Concrete")
 	B.sign(
 		e,
 		at(139, 6, -229.6, 0, 180, 0),
@@ -838,15 +838,15 @@ local function landmarks(root)
 	-- safehouse: a tired courtyard house in the back alley
 	building(m, at(-74, 0, -72, 0, 180, 0), 24, 20, {
 		floors = 2,
-		color = B.rgb(150, 134, 114),
+		color = B.rgb(236, 206, 164),
 		roof = "gable",
-		shutters = B.rgb(84, 70, 56),
+		shutters = B.rgb(160, 120, 88),
 		name = "Safehouse",
-		door = B.rgb(46, 74, 60),
+		door = B.rgb(78, 142, 116),
 	})
-	B.part(m, at(-74, 0.02, -58), 34, 0.3, 26, B.rgb(112, 106, 96), "Cobblestone", { solid = false, shadow = false })
+	B.part(m, at(-74, 0.02, -58), 34, 0.3, 26, B.rgb(208, 196, 174), "Cobblestone", { solid = false, shadow = false })
 	P.crate(m, -84, 0, -66, 3, 20)
-	P.barrel(m, -64, 0, -67, B.rgb(70, 84, 60))
+	P.barrel(m, -64, 0, -67, B.rgb(120, 164, 96))
 	B.rod(m, V3.new(-86, 10, -52), V3.new(-62, 10.4, -52), 0.07, C.black, "Metal", { solid = false, shadow = false })
 	for index = 0, 5 do
 		B.part(
@@ -863,8 +863,8 @@ local function landmarks(root)
 
 	-- town hall
 	local t = B.group("TownHall", m)
-	local stone = B.rgb(196, 186, 164)
-	B.part(t, at(0, -0.1, -262), 84, 0.8, 58, B.rgb(150, 142, 128), "Cobblestone", { shadow = false })
+	local stone = B.rgb(252, 238, 206)
+	B.part(t, at(0, -0.1, -262), 84, 0.8, 58, B.rgb(224, 208, 180), "Cobblestone", { shadow = false })
 	for index = 0, 5 do
 		B.part(t, at(0, 0.6 + index * 0.6, -292 - index * 1), 54 - index * 1.6, 0.62, 10, stone, "Limestone")
 	end
@@ -872,7 +872,7 @@ local function landmarks(root)
 	B.part(t, at(0, 30.6, -314), 75, 1.6, 33, C.concreteLight, "Limestone", { solid = false })
 	for index = 0, 5 do
 		local x = -20 + index * 8
-		B.pole(t, x, 4.2, -296, 18, 2.2, B.rgb(206, 198, 178), "Limestone", { solid = true })
+		B.pole(t, x, 4.2, -296, 18, 2.2, B.rgb(255, 248, 228), "Limestone", { solid = true })
 		B.part(t, at(x, 4.6, -296), 3, 1, 3, stone, "Limestone", { solid = false })
 		B.part(t, at(x, 22.4, -296), 3.2, 1, 3.2, stone, "Limestone", { solid = false })
 	end
@@ -890,9 +890,9 @@ local function landmarks(root)
 		{ back = stone, material = "Limestone", depth = 0.1, color = B.rgb(74, 62, 44), font = "Garamond" }
 	)
 	for _, x in { -30, -26.4, 26.4, 30 } do
-		window(t, at(x, 14, -299, 0, 180, 0), 2.6, 7, B.rgb(222, 214, 196), true, nil)
+		window(t, at(x, 14, -299, 0, 180, 0), 2.6, 7, B.rgb(255, 250, 238), true, nil)
 	end
-	B.part(t, at(0, 10, -298.8), 7, 13, 0.6, B.rgb(74, 48, 36), "Wood", { solid = false })
+	B.part(t, at(0, 10, -298.8), 7, 13, 0.6, B.rgb(150, 96, 66), "Wood", { solid = false })
 	-- clock tower
 	B.part(t, at(0, 42, -316), 14, 24, 14, stone, "Limestone", { solid = false })
 	B.part(t, at(0, 54.6, -316), 16, 1.4, 16, C.concreteLight, "Limestone", { solid = false })
@@ -913,7 +913,7 @@ local function landmarks(root)
 	end
 	for index = 0, 6 do
 		local s = 14 - index * 2
-		B.part(t, at(0, 56.4 + index * 1.9, -316), s, 2, s, B.rgb(66, 104, 92), "Metal", { solid = false })
+		B.part(t, at(0, 56.4 + index * 1.9, -316), s, 2, s, B.rgb(92, 178, 156), "Metal", { solid = false })
 	end
 	B.pole(t, 0, 69, -316, 9, 0.3, C.steel, "Metal", { solid = false })
 	B.part(t, at(2.6, 75.6, -316), 5, 3.2, 0.1, C.navy, "Fabric", { solid = false })
@@ -927,7 +927,7 @@ local function landmarks(root)
 		-262,
 		0.6,
 		17.6,
-		B.rgb(62, 104, 118),
+		B.rgb(104, 196, 220),
 		"Glass",
 		{ solid = false, shadow = false, alpha = 0.15, reflect = 0.2 }
 	)
@@ -946,7 +946,7 @@ end
 
 local function skyline(root)
 	local m = B.group("Skyline", root)
-	local tones = { B.rgb(138, 138, 134), B.rgb(122, 116, 108), B.rgb(146, 138, 124), B.rgb(106, 112, 118) }
+	local tones = { B.rgb(206, 218, 226), B.rgb(232, 206, 184), B.rgb(196, 214, 208), B.rgb(214, 202, 220) }
 	for _, t in
 		{
 			{ -190, -60, 30, 34, 58 },
@@ -968,9 +968,9 @@ local function skyline(root)
 		tower(m, t[1], t[2], t[3], t[4], t[5], B.pick(tones))
 	end
 	-- the far end of the map is closed by a wall of houses, not by nothing
-	B.part(m, at(0, 10, -352), 430, 22, 4, B.rgb(120, 116, 108), "Concrete", { shadow = false })
+	B.part(m, at(0, 10, -352), 430, 22, 4, B.rgb(206, 208, 204), "Concrete", { shadow = false })
 	for _, side in { -1, 1 } do
-		B.part(m, at(side * 214, 10, -178), 4, 22, 352, B.rgb(120, 116, 108), "Concrete", { shadow = false })
+		B.part(m, at(side * 214, 10, -178), 4, 22, 352, B.rgb(206, 208, 204), "Concrete", { shadow = false })
 	end
 end
 

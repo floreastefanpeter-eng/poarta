@@ -87,10 +87,10 @@ function DocumentCard.new(doc: Types.Document, handlers: Handlers): Frame
 		Size = UDim2.fromOffset(size.X, size.Y),
 		BackgroundColor3 = spec.paper,
 	}, {
-		Kit.corner(4),
+		Kit.corner(12),
 		new("UIGradient", {
 			Rotation = 70,
-			Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(226, 222, 214)),
+			Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(240, 237, 230)),
 		}),
 	})
 	-- printed header band
@@ -98,16 +98,16 @@ function DocumentCard.new(doc: Types.Document, handlers: Handlers): Frame
 		Size = UDim2.new(1, 0, 0, 30),
 		BackgroundColor3 = ink,
 		Parent = card,
-	}, { Kit.corner(4) })
+	}, { Kit.corner(12) })
 	new("Frame", {
-		Position = UDim2.fromOffset(0, 24),
-		Size = UDim2.new(1, 0, 0, 6),
+		Position = UDim2.fromOffset(0, 15),
+		Size = UDim2.new(1, 0, 0, 15),
 		BackgroundColor3 = ink,
 		Parent = card,
 	})
 	Kit.label(string.upper(Locale.t("doc." .. doc.kind)), 16, {
-		Position = UDim2.fromOffset(10, 0),
-		Size = UDim2.new(1, -20, 0, 30),
+		Position = UDim2.fromOffset(13, 0),
+		Size = UDim2.new(1, -24, 0, 30),
 		FontFace = Kit.Font.title,
 		TextColor3 = spec.paper,
 		TextTruncate = Enum.TextTruncate.AtEnd,
@@ -220,7 +220,7 @@ function DocumentCard.new(doc: Types.Document, handlers: Handlers): Frame
 			BackgroundTransparency = 0.72,
 			ZIndex = 5,
 			Parent = card,
-		}, { Kit.corner(4), Kit.stroke(Color3.fromRGB(150, 120, 255), 3) })
+		}, { Kit.corner(12), Kit.stroke(Color3.fromRGB(150, 120, 255), 3) })
 		cover.Activated:Connect(function()
 			onTap(doc.id)
 		end)

@@ -11,8 +11,48 @@ return function(root, placeVehicle)
 	local m = B.group("Outside", root)
 	-- meadow and dirt shoulders
 	B.part(m, at(0, -1.1, 160), 520, 1.8, 330, C.grass, "Grass", { shadow = false })
-	B.part(m, at(0, -0.62, 55), 420, 1, 122, B.rgb(112, 106, 94), "Ground", { shadow = false })
-	B.part(m, at(-58, -0.5, 176), 62, 1, 90, B.rgb(104, 100, 92), "Ground", { shadow = false })
+	B.part(m, at(0, -0.62, 55), 420, 1, 122, B.rgb(150, 202, 112), "Grass", { shadow = false })
+	B.part(m, at(-58, -0.5, 176), 62, 1, 90, B.rgb(150, 202, 112), "Grass", { shadow = false })
+	-- trodden ground in the camp
+	B.part(m, at(-95, -0.6, 130), 46, 1.02, 64, B.rgb(232, 208, 160), "Ground", { shadow = false })
+	-- the way from the bus to the hall
+	B.part(m, at(-36, -0.08, 127), 9, 0.9, 58, C.paving, "Pavement", { shadow = false })
+	for index = 0, 5 do
+		P.flowers(m, -43.5 - (index % 2) * 3, 106 + index * 9, 7, 1.8, 0)
+	end
+	for index = 0, 4 do
+		P.flowers(m, -86 + index * 3.4, 62 + index * 7, 7, 2, -0.1)
+	end
+	for _ = 1, 26 do
+		local side = if B.rand() < 0.5 then -1 else 1
+		P.flowers(m, side * B.rand(110, 180), B.rand(16, 120), 6, 2.4, -0.15)
+	end
+	for _, z in { 62, 76, 90 } do
+		P.planter(m, -71.5, z, 2.6, 8, 0.4)
+	end
+	P.planter(m, -62, 95.4, 10, 2.4, 0.4)
+	P.flag(m, -69, 57.6, 21, 0.3, C.teal)
+	P.flag(m, -33, 57.6, 21, 0.3, C.coral)
+	P.bunting(m, V3.new(-68.8, 16.6, 57.6), V3.new(-51, 14.6, 60), 11, 0.7)
+	P.bunting(m, V3.new(-51, 14.6, 60), V3.new(-33.2, 16.6, 57.6), 11, 0.7)
+	-- shade along the wall and beside the hall
+	for _, t in
+		{
+			{ -84, 26, 1.3 },
+			{ -96, 44, 1.1 },
+			{ -88, 78, 1.2 },
+			{ -110, 22, 1.5 },
+			{ -80, 96, 1 },
+			{ 122, 24, 1.3 },
+			{ 134, 52, 1.2 },
+		}
+	do
+		P.tree(m, t[1], t[2], t[3], -0.1)
+	end
+	for index = 0, 9 do
+		P.bush(m, -82 - index * 6.2, 7, B.rand(0.9, 1.3))
+		P.bush(m, 82 + index * 6.2, 7, B.rand(0.9, 1.3))
+	end
 	B.part(m, at(66, -0.45, 150), 78, 1, 130, C.asphaltNew, "Asphalt", { shadow = false })
 	-- forecourt of the terminal
 	B.part(m, at(-51, -0.05, 76), 46, 0.9, 44, C.paving, "Pavement", { shadow = false })
@@ -27,7 +67,7 @@ return function(root, placeVehicle)
 		B.pole(s, -41.6, 0.4, z, 9.6, 0.4, C.steelDark, "Metal", { solid = true })
 	end
 	B.part(s, at(-41.8, 5.4, 178), 0.16, 7, 20, C.glass, "Glass", { alpha = 0.6, solid = true, shadow = false })
-	B.part(s, at(-38.6, 10.2, 178, 0, 0, 4), 8.4, 0.4, 23, C.steelDark, "Metal", { solid = false })
+	B.part(s, at(-38.6, 10.2, 178, 0, 0, 4), 8.4, 0.4, 23, C.teal, "Metal", { solid = false })
 	P.bench(s, -40, 174, -90)
 	P.bench(s, -40, 182, -90)
 	B.sign(s, at(-41.6, 6, 191.4, 0, -90, 0), 4, 6, "BUS\nNORTH\nGATE", { back = C.navy, depth = 0.2 })
@@ -47,21 +87,21 @@ return function(root, placeVehicle)
 			{ solid = false, shadow = false }
 		)
 	end
-	placeVehicle(m, "BoxTruck", at(53.8, 0.05, 106), B.rgb(40, 68, 102))
-	placeVehicle(m, "Van", at(69, 0.05, 104), B.rgb(206, 204, 196))
-	placeVehicle(m, "Sedan", at(76.6, 0.05, 102), B.rgb(108, 98, 84))
-	placeVehicle(m, "Hatchback", at(91.8, 0.05, 102), B.rgb(96, 28, 30))
-	P.container(m, 54, 0, 166, 4, B.rgb(120, 52, 40), "OSTRA LINE")
-	P.container(m, 66, 0, 168, -3, B.rgb(44, 78, 92), "NORDSEE CARGO")
-	P.container(m, 60, 8.8, 167, 1, B.rgb(150, 122, 60), nil)
-	P.container(m, 86, 0, 160, 92, B.rgb(70, 88, 66), "BELMAR FREIGHT")
-	P.container(m, 84, 0, 186, 80, B.rgb(98, 100, 104), nil)
+	placeVehicle(m, "BoxTruck", at(53.8, 0.05, 106), B.rgb(74, 134, 196))
+	placeVehicle(m, "Van", at(69, 0.05, 104), B.rgb(250, 246, 236))
+	placeVehicle(m, "Sedan", at(76.6, 0.05, 102), B.rgb(240, 190, 96))
+	placeVehicle(m, "Hatchback", at(91.8, 0.05, 102), B.rgb(216, 78, 74))
+	P.container(m, 54, 0, 166, 4, B.rgb(228, 108, 84), "OSTRA LINE")
+	P.container(m, 66, 0, 168, -3, B.rgb(78, 160, 180), "NORDSEE CARGO")
+	P.container(m, 60, 8.8, 167, 1, B.rgb(250, 196, 84), nil)
+	P.container(m, 86, 0, 160, 92, B.rgb(124, 176, 116), "BELMAR FREIGHT")
+	P.container(m, 84, 0, 186, 80, B.rgb(170, 158, 206), nil)
 	for index = 0, 5 do
 		P.crate(m, 46 + (index % 3) * 4.4, 0, 140 + math.floor(index / 3) * 5, 3.6, index * 13)
 	end
-	P.barrel(m, 62, 0, 144, B.rgb(44, 72, 96))
-	P.barrel(m, 64.4, 0, 145, B.rgb(130, 66, 40))
-	P.barrel(m, 63, 0, 147.2, B.rgb(44, 72, 96))
+	P.barrel(m, 62, 0, 144, B.rgb(76, 138, 186))
+	P.barrel(m, 64.4, 0, 145, B.rgb(240, 146, 84))
+	P.barrel(m, 63, 0, 147.2, B.rgb(76, 138, 186))
 	P.chainFence(m, 30, 58, 30, 88, 9)
 	P.chainFence(m, 30, 58, 74, 58, 9)
 	P.chainFence(m, 106, 58, 106, 214, 9)
@@ -69,7 +109,7 @@ return function(root, placeVehicle)
 
 	-- camp of the people who have been waiting for days
 	local c = B.group("Camp", m)
-	local cloths = { B.rgb(92, 108, 84), B.rgb(150, 128, 90), B.rgb(86, 102, 122), B.rgb(128, 72, 58) }
+	local cloths = { B.rgb(120, 190, 150), B.rgb(250, 200, 100), B.rgb(104, 164, 214), B.rgb(238, 126, 104) }
 	for index, t in { { -86, 118, 10 }, { -100, 134, 60 }, { -84, 146, -20 }, { -112, 112, 90 }, { -104, 158, 30 } } do
 		local cf = at(t[1], 0, t[2], 0, t[3], 0)
 		local cloth = cloths[(index - 1) % #cloths + 1]
@@ -86,7 +126,7 @@ return function(root, placeVehicle)
 			)
 		end
 		B.part(c, cf * at(0, 6.3, 0), 0.24, 0.24, 11.6, C.wood, "Wood", { solid = false })
-		B.part(c, cf * at(0, 0.2, 0), 8, 0.2, 10, B.rgb(70, 72, 66), "Fabric", { solid = false, shadow = false })
+		B.part(c, cf * at(0, 0.2, 0), 8, 0.2, 10, B.rgb(190, 168, 136), "Fabric", { solid = false, shadow = false })
 		B.part(c, cf * at(-1.4, 0.7, 0), 2.6, 0.7, 6.6, cloths[index % #cloths + 1], "Fabric", { solid = false })
 	end
 	for index = 0, 7 do
@@ -163,7 +203,7 @@ return function(root, placeVehicle)
 		26,
 		11,
 		"A SAFE CITY\nSTARTS WITH AN\nHONEST ANSWER",
-		{ back = B.rgb(196, 176, 132), color = C.navy, depth = 0.6, distance = 500, ppi = 24, font = "Merriweather" }
+		{ back = B.rgb(255, 224, 150), color = C.navy, depth = 0.6, distance = 500, ppi = 24, font = "Merriweather" }
 	)
 
 	P.utilityPoles(m, { { 118, 240 }, { 118, 190 }, { 118, 140 }, { 118, 90 }, { 118, 40 } })
@@ -197,7 +237,7 @@ return function(root, placeVehicle)
 				s * 1.4,
 				s,
 				s * 1.2,
-				B.tint(B.rgb(126, 124, 116), 0.05),
+				B.tint(B.rgb(200, 196, 188), 0.05),
 				"Rock",
 				{ solid = false }
 			)

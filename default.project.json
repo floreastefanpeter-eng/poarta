@@ -36,7 +36,14 @@
         "StreamingTargetRadius": 640,
         "FallenPartsDestroyHeight": -80
       },
-      "Map": { "$path": "assets/Map.rbxm" }
+      "Map": { "$path": "assets/Map.rbxm" },
+      "Terrain": {
+        "$className": "Terrain",
+        "Clouds": {
+          "$className": "Clouds",
+          "$properties": { "Cover": 0.52, "Density": 0.55, "Color": [1, 0.98, 0.95] }
+        }
+      }
     },
     "Lighting": {
       "$properties": {
@@ -46,23 +53,23 @@
         "GlobalShadows": true,
         "ShadowSoftness": 0.15,
         "Brightness": 2.6,
-        "ExposureCompensation": 0.1,
+        "ExposureCompensation": 0.12,
         "EnvironmentDiffuseScale": 1,
         "EnvironmentSpecularScale": 1,
-        "Ambient": [0.18, 0.19, 0.22],
-        "OutdoorAmbient": [0.38, 0.4, 0.46],
+        "Ambient": [0.42, 0.4, 0.4],
+        "OutdoorAmbient": [0.54, 0.55, 0.6],
         "ClockTime": 7.2,
         "GeographicLatitude": 41
       },
       "Atmosphere": {
         "$className": "Atmosphere",
         "$properties": {
-          "Density": 0.33,
+          "Density": 0.27,
           "Offset": 0.2,
-          "Color": [0.78, 0.8, 0.84],
-          "Decay": [0.42, 0.44, 0.52],
+          "Color": [0.8, 0.88, 0.96],
+          "Decay": [0.72, 0.68, 0.7],
           "Glare": 0.25,
-          "Haze": 1.4
+          "Haze": 0.8
         }
       },
       "Sky": {
@@ -76,9 +83,9 @@
       "Grade": {
         "$className": "ColorCorrectionEffect",
         "$properties": {
-          "Brightness": 0.01,
-          "Contrast": 0.09,
-          "Saturation": -0.08,
+          "Brightness": 0.02,
+          "Contrast": 0.06,
+          "Saturation": 0.1,
           "TintColor": [1, 0.985, 0.96]
         }
       },

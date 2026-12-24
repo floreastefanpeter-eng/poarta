@@ -435,6 +435,7 @@ return {
 	["status.Cell"] = "In the cell for {n} s.",
 	["status.NewPapers"] = "New papers in {n} s.",
 	["status.Waiting"] = "The gate opens with the next shift.",
+	["traveler.learn"] = "Learn this by heart",
 	["traveler.papers"] = "Show my papers",
 	["traveler.hidePapers"] = "Hide my papers",
 	["traveler.answerNow"] = "Answer what your papers say!",

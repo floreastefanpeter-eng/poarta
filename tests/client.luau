@@ -107,6 +107,12 @@ local function plain(value)
 			table.insert(keys, { key.Time, key.Value })
 		end
 		return keys
+	elseif kind == "ColorSequence" then
+		local keys = {}
+		for _, key in value.Keypoints do
+			table.insert(keys, { key.Time, { key.Value.R, key.Value.G, key.Value.B } })
+		end
+		return keys
 	elseif kind == "string" or kind == "number" or kind == "boolean" then
 		return value
 	end
@@ -609,6 +615,8 @@ test("the traveler's side: pockets, line, question, body search, payday", functi
 	equal(pocketsOf(mission), 2, "tapping takes it out")
 	press(mission:FindFirstChild("spyRadio", true))
 	press(withText(gui("Hud"), t("ui.BoothA")))
+	H.advance(1)
+	shot("13b-queued")
 	for _ = 1, 120 do
 		local state = H.last(player, "Traveler")
 		if state.status == "Called" then

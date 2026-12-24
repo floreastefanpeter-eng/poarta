@@ -84,23 +84,22 @@ local function drawCity()
 			local color = if low then Color.badText elseif value < 50 then Color.warnText else Color.goodText
 			local row = new("Frame", {
 				Name = stat,
-				Size = UDim2.new(1, 0, 0, 20),
-				BackgroundTransparency = 1,
+				Size = UDim2.new(1, 0, 0, 26),
+				BackgroundColor3 = Color.ink,
+				BackgroundTransparency = 0.14,
 				LayoutOrder = index,
 				Parent = city,
-			})
+			}, { Kit.corner(12), Kit.pad(12, 0) })
 			Kit.label(Locale.t("city." .. stat), 15, {
 				Size = UDim2.new(1, -96, 1, 0),
 				TextXAlignment = Enum.TextXAlignment.Right,
-				TextStrokeTransparency = 0.7,
 				Parent = row,
 			})
 			new("Frame", {
 				AnchorPoint = Vector2.new(1, 0.5),
 				Position = UDim2.fromScale(1, 0.5),
 				Size = UDim2.fromOffset(86, 6),
-				BackgroundColor3 = Color.ink,
-				BackgroundTransparency = 0.3,
+				BackgroundColor3 = Color.line,
 				Parent = row,
 			}, {
 				Kit.corner(3),
@@ -244,15 +243,15 @@ local function drawPosts()
 	end
 	posts.Visible = true
 	Kit.label(Locale.t(if guard then "ui.openPost" else "ui.joinLine"), 24, {
-		Size = UDim2.new(1, 0, 0, 32),
+		Size = UDim2.fromOffset(300, 32),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		FontFace = Kit.Font.title,
-		TextStrokeTransparency = 0.6,
 		LayoutOrder = 1,
 		Parent = posts,
 	})
 	local row = new("Frame", {
-		Size = UDim2.new(1, 0, 0, 62),
+		Size = UDim2.fromOffset(0, 62),
+		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundTransparency = 1,
 		LayoutOrder = 2,
 		Parent = posts,
@@ -308,21 +307,21 @@ function Hud.notice(text: string, tone: string)
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundColor3 = Color.ink,
-		BackgroundTransparency = 0.25,
+		BackgroundTransparency = 0.06,
 		GroupTransparency = 1,
 		LayoutOrder = order,
 		Parent = notices,
 	}, {
-		Kit.corner(4),
+		Kit.corner(12),
 		new("Frame", {
-			Size = UDim2.new(0, 4, 1, 0),
+			Size = UDim2.new(0, 6, 1, 0),
 			BackgroundColor3 = TONES[tone] or Color.text,
 		}),
 		new("Frame", {
 			Size = UDim2.new(1, 0, 0, 0),
 			AutomaticSize = Enum.AutomaticSize.Y,
 			BackgroundTransparency = 1,
-		}, { Kit.pad(16, 7), Kit.paragraph(text, 16) }),
+		}, { Kit.pad(18, 9), Kit.paragraph(text, 16) }),
 	})
 	Kit.tween(card, 0.18, { GroupTransparency = 0 })
 	-- two at most: older ones make room
@@ -371,8 +370,8 @@ end
 local function build()
 	local _, frame = Kit.screen("Hud", 5)
 	root = frame
-	Kit.scrim(root, "Top", 130, 0.88)
-	low = Kit.scrim(root, "Bottom", 200, 0.7)
+	Kit.scrim(root, "Top", 110, 0.35)
+	low = Kit.scrim(root, "Bottom", 200, 0.3)
 
 	barrier = new("Frame", {
 		Name = "Barrier",
@@ -393,78 +392,97 @@ local function build()
 
 	-- time, top left
 	local clock = new("Frame", {
-		Position = UDim2.fromOffset(12, 8),
-		Size = UDim2.fromOffset(330, 60),
+		Position = UDim2.fromOffset(12, 10),
+		Size = UDim2.fromOffset(330, 74),
 		BackgroundTransparency = 1,
 		Parent = root,
-	})
-	clockTime = Kit.label("0:00", 30, {
-		Size = UDim2.fromOffset(78, 38),
-		FontFace = Kit.Font.title,
+	}, { Kit.list(5) })
+	local time = new("Frame", {
+		Size = UDim2.fromOffset(0, 40),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = Color.ink,
+		BackgroundTransparency = 0.14,
+		LayoutOrder = 1,
 		Parent = clock,
+	}, { Kit.corner(14), Kit.pad(14, 0), Kit.list(8, true, "Left", "Center") })
+	clockTime = Kit.label("0:00", 28, {
+		Size = UDim2.fromOffset(56, 40),
+		FontFace = Kit.Font.title,
+		LayoutOrder = 1,
+		Parent = time,
 	})
 	clockNote = Kit.label("", 16, {
-		Position = UDim2.fromOffset(80, 2),
-		Size = UDim2.new(1, -80, 0, 36),
-		Parent = clock,
+		Size = UDim2.fromOffset(0, 40),
+		AutomaticSize = Enum.AutomaticSize.X,
+		LayoutOrder = 2,
+		Parent = time,
 	})
-	goalLabel = Kit.label("", 16, {
-		Name = "Goal",
-		Position = UDim2.fromOffset(0, 38),
-		Size = UDim2.new(1, 0, 0, 22),
-		TextStrokeTransparency = 0.7,
-		Visible = false,
-		Parent = clock,
-	})
+	goalLabel = Kit.chip(
+		Kit.label("", 16, {
+			Name = "Goal",
+			Size = UDim2.fromOffset(0, 28),
+			FontFace = Kit.Font.bold,
+			LayoutOrder = 2,
+			Visible = false,
+			Parent = clock,
+		}),
+		12
+	)
 
 	-- money and rank, top right
 	local wallet = new("Frame", {
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -14, 0, 8),
-		Size = UDim2.fromOffset(200, 64),
-		BackgroundTransparency = 1,
+		Position = UDim2.new(1, -14, 0, 10),
+		Size = UDim2.fromOffset(152, 68),
+		BackgroundColor3 = Color.ink,
+		BackgroundTransparency = 0.14,
 		Parent = root,
-	})
+	}, { Kit.corner(16) })
 	cashLabel = Kit.label("0 ¤", 28, {
-		Size = UDim2.new(1, 0, 0, 36),
+		Position = UDim2.fromOffset(14, 3),
+		Size = UDim2.new(1, -28, 0, 36),
 		FontFace = Kit.Font.title,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Parent = wallet,
 	})
-	rankLabel = Kit.label("", 16, {
-		Position = UDim2.fromOffset(0, 36),
-		Size = UDim2.new(1, 0, 0, 20),
+	rankLabel = Kit.label("", 15, {
+		Position = UDim2.fromOffset(14, 36),
+		Size = UDim2.new(1, -28, 0, 18),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Parent = wallet,
 	})
 	local track = new("Frame", {
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, 0, 0, 59),
-		Size = UDim2.fromOffset(86, 3),
+		Position = UDim2.new(0, 14, 1, -10),
+		Size = UDim2.new(1, -28, 0, 5),
 		BackgroundColor3 = Color.line,
 		Parent = wallet,
-	}, { Kit.corner(2) })
+	}, { Kit.corner(3) })
 	rankBar = new(
 		"Frame",
 		{ Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color.amber, Parent = track },
-		{ Kit.corner(2) }
+		{ Kit.corner(3) }
 	)
-	streakLabel = Kit.label("", 28, {
-		Name = "Streak",
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -170, 0, 8),
-		Size = UDim2.fromOffset(80, 36),
-		FontFace = Kit.Font.title,
-		TextColor3 = Color.amber,
-		TextXAlignment = Enum.TextXAlignment.Right,
-		Visible = false,
-		Parent = root,
-	})
+	streakLabel = Kit.chip(
+		Kit.label("", 28, {
+			Name = "Streak",
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -174, 0, 10),
+			Size = UDim2.fromOffset(0, 40),
+			FontFace = Kit.Font.title,
+			TextColor3 = Color.ink,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Visible = false,
+			Parent = root,
+		}),
+		12
+	)
+	streakLabel.BackgroundColor3 = Color.amber
+	streakLabel.BackgroundTransparency = 0
 	city = new("Frame", {
 		Name = "City",
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -14, 0, 80),
-		Size = UDim2.fromOffset(220, 92),
+		Position = UDim2.new(1, -14, 0, 84),
+		Size = UDim2.fromOffset(206, 116),
 		BackgroundTransparency = 1,
 		Parent = root,
 	}, { Kit.list(3) })
@@ -472,22 +490,26 @@ local function build()
 	menu = new("Frame", {
 		Name = "Menu",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 7),
-		Size = UDim2.fromOffset(440, 40),
-		BackgroundTransparency = 1,
+		Position = UDim2.new(0.5, 0, 0, 10),
+		Size = UDim2.fromOffset(0, 40),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = Color.ink,
+		BackgroundTransparency = 0.14,
 		Parent = root,
-	}, { Kit.list(4, true, "Center") })
+	}, { Kit.corner(14), Kit.pad(6, 0), Kit.list(4, true, "Center") })
 	posts = new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -72),
-		Size = UDim2.fromOffset(540, 104),
-		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(0, 124),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = Color.ink,
+		BackgroundTransparency = 0.14,
 		Visible = false,
 		Parent = root,
-	}, { Kit.list(6, false, "Center") })
+	}, { Kit.corner(20), Kit.pad(16, 10), Kit.list(6, false, "Center") })
 
 	Kit.onRescale(function()
-		clock.Position = UDim2.fromOffset(Kit.topLeft(), 8)
+		clock.Position = UDim2.fromOffset(Kit.topLeft(), 10)
 	end)
 
 	-- only while hurt
@@ -512,7 +534,7 @@ local function build()
 	local _, top = Kit.screen("Notices", 60)
 	notices = new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 56),
+		Position = UDim2.new(0.5, 0, 0, 60),
 		Size = UDim2.fromOffset(400, 200),
 		BackgroundTransparency = 1,
 		Parent = top,
@@ -553,10 +575,15 @@ end
 local function placeNotices()
 	local side = Store.station() ~= nil
 	notices.AnchorPoint = Vector2.new(if side then 1 else 0.5, 0)
-	notices.Position = if side then UDim2.new(1, -14, 0, 68) else UDim2.new(0.5, 0, 0, 56)
+	notices.Position = if side then UDim2.new(1, -14, 0, 86) else UDim2.new(0.5, 0, 0, 60)
 	notices.Size = UDim2.fromOffset(if side then 330 else 400, 200)
 	low.Visible = not side and not Store.drawing()
-	city.Visible = not side or Store.case == nil
+	-- a traveler's papers hang in the same corner
+	local reading = Store.traveler ~= nil
+		and Store.role() == "Traveler"
+		and (Store.phase ~= nil and Store.phase.phase == "Shift")
+		and table.find({ "Outside", "Queued", "Called" }, Store.traveler.status) ~= nil
+	city.Visible = (not side or Store.case == nil) and not reading
 end
 
 local function redrawAll()
