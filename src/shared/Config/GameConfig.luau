@@ -3,7 +3,7 @@
 
 return {
 	-- Working names: change them here and the whole game follows.
-	GameName = "Poarta",
+	GameName = "Fool the Guard!",
 	CityName = "Vardena",
 	DefaultLocale = "en",
 

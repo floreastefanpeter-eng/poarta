@@ -716,6 +716,24 @@ method("RunService", "IsServer", function()
 	return true
 end)
 
+-- Sounds load, except the ones a test breaks on purpose.
+Harness.brokenSounds = {}
+method("ContentProvider", "PreloadAsync", function(_, items, callback)
+	for _, item in items do
+		local broken = Harness.brokenSounds[item.SoundId] == true
+		callback(item.SoundId, roblox.Enum.AssetFetchStatus[if broken then "Failure" else "Success"])
+	end
+end)
+method("Sound", "IsPlaying", false)
+Harness.canInvite = true
+Harness.invites = 0
+method("SocialService", "CanSendGameInviteAsync", function()
+	return Harness.canInvite
+end)
+method("SocialService", "PromptGameInvite", function()
+	Harness.invites += 1
+end)
+
 method("PhysicsService", "RegisterCollisionGroup", function() end)
 method("PhysicsService", "CollisionGroupSetCollidable", function() end)
 method("HttpService", "GenerateGUID", function()

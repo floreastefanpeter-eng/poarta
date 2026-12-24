@@ -213,7 +213,7 @@ local function waitPhase(phase)
 	error("phase " .. phase .. " never came")
 end
 
-local Locale
+local Locale, client
 local function t(key)
 	return Locale.t(key)
 end
@@ -223,7 +223,8 @@ end
 test("the client starts without errors and announces itself", function()
 	player = H.join("Stefan", 77)
 	H.internals(player).props.LocaleId = "ro-ro" -- the game is English for everybody
-	local client = H.startClient(player)
+	H.brokenSounds["rbxassetid://9113726379"] = true -- the cash sound is gone one day
+	client = H.startClient(player)
 	H.advance(3)
 	clean()
 	Locale = client.require(H.get("ReplicatedStorage/Shared/Locale"))
@@ -244,6 +245,51 @@ test("between shifts: alone the gate is yours, with others you see your chance",
 	truthy(withText(gui("Roles"), "100%"))
 	truthy(withText(gui("Roles"), t("draw.alone")))
 	clean()
+end)
+
+test("alone on a server there is a button to invite friends", function()
+	shot("01-alone")
+	press(gui("Roles"):FindFirstChild("Invite", true))
+	press(withText(gui("Hud"), t("ui.invite")))
+	equal(H.invites, 2)
+	clean()
+end)
+
+test("sound: one button for everything, no music, silence, and it is remembered", function()
+	local SoundService = H.game:GetService("SoundService")
+	local function volumes()
+		return `{SoundService.Music.Volume} {SoundService.Effects.Volume} {SoundService.Ambience.Volume}`
+	end
+	equal(volumes(), "1 1 1")
+	press(gui("Hud"):FindFirstChild("Sound", true))
+	equal(volumes(), "0 1 1")
+	H.advance(0.5)
+	equal(PlayerData.get(player).settings.sound, "effects")
+	press(gui("Hud"):FindFirstChild("Sound", true))
+	equal(volumes(), "0 0 0")
+	H.advance(0.5)
+	press(gui("Hud"):FindFirstChild("Sound", true))
+	H.advance(0.5)
+	equal(volumes(), "1 1 1")
+	equal(SoundService.cash.SoundId, "rbxasset://sounds/electronicpingshort.wav", "a lost sound has a backup")
+	equal(SoundService.stamp.SoundId, "rbxassetid://9114348888")
+	truthy(SoundService.pause.Volume > 0, "music between shifts")
+	clean()
+end)
+
+test("every place has its own sound", function()
+	local Ambience = client.require(H.get("StarterPlayer/StarterPlayerScripts/Client/Controllers/Ambience"))
+	local V = roblox.Vector3.new
+	local hall = Ambience.levels(V(-51, 5, 30), 12, false)
+	local stop = Ambience.levels(V(-36, 8, 170), 12, false)
+	local city = Ambience.levels(V(0, 8, -120), 22, false)
+	local rain = Ambience.levels(V(-36, 8, 170), 12, true)
+	equal(hall.hall, 1)
+	truthy(hall.birds < stop.birds, "birds stay outside")
+	equal(stop.hall, 0)
+	truthy(city.crickets > 0 and city.birds == 0, "night")
+	truthy(city.traffic > stop.traffic)
+	truthy(rain.rain == 1 and rain.birds == 0)
 end)
 
 test("the shop: buy the lamp, refuse what is too expensive", function()
@@ -656,6 +702,8 @@ test("the traveler's side: pockets, line, question, body search, payday", functi
 			end
 		end
 		if index == 2 then
+			local SoundService = H.game:GetService("SoundService")
+			truthy(SoundService.tense.Volume > 0 and SoundService.calm.Volume == 0, "tense music at the window")
 			shot("16-search")
 		end
 		if index < 3 then

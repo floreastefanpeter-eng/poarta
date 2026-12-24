@@ -51,7 +51,7 @@ local function equip(player: Player, id: string)
 end
 
 local SETTINGS: { [string]: { [string]: boolean } } = {
-	music = { on = true, off = true },
+	sound = { all = true, effects = true, off = true },
 	tutorial = { done = true },
 }
 

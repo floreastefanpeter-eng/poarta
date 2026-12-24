@@ -35,6 +35,6 @@ with sync_playwright() as p:
         view.setdefault("w", 1280)
         view.setdefault("h", 720)
         url = page.evaluate("v => window.shoot(v)", view)
-        (out / f"{view['name']}.jpg").write_bytes(base64.b64decode(url.split(",")[1]))
+        (out / f"{view['name']}.{'png' if view.get('cut') else 'jpg'}").write_bytes(base64.b64decode(url.split(",")[1]))
         print("wrote", view["name"])
     browser.close()

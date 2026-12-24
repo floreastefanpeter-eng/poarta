@@ -13,6 +13,7 @@ Kit.onClickSound = function()
 	Sounds.play("click")
 end
 
+Sounds.start()
 Store.start()
 require(Controllers.Inspect).start()
 require(Controllers.Hud).start()
@@ -20,5 +21,6 @@ require(Controllers.TravelerView).start()
 require(Controllers.Menus).start()
 require(Controllers.Weapon).start()
 require(Controllers.WorldFx).start()
+require(Controllers.Ambience).start()
 
 Net.fire("Ready")

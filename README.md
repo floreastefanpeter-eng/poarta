@@ -1,6 +1,6 @@
 # Poarta
 
-A Roblox game about the last open gate of a fictional city. Guards check papers, question travelers and decide who gets in. Other players are among the travelers, with contraband in their pockets and good lies. Who guards is drawn before every shift: the longer you travel, the better your chance. ("Poarta" and "Vardena" are working names.)
+A Roblox game about the last open gate of a fictional city. Guards check papers, question travelers and decide who gets in. Other players are among the travelers, with contraband in their pockets and good lies. Who guards is drawn before every shift: the longer you travel, the better your chance. (On Roblox: **Fool the Guard!**, see [the store page](docs/STORE.md). "Poarta" is the name of the project.)
 
 ## Play it now
 
@@ -27,6 +27,7 @@ rojo serve           # live sync with the Rojo plugin in Studio
 | `src/client` | interface and effects |
 | `tools/mapgen` | the code that builds the map and the vehicles |
 | `tools/preview` | draws the map and the screens without Studio |
+| `tools/art`, `art` | the icon and the store pictures |
 | `tests` | the real server and client, run without Studio in virtual time |
 
-More: [how the map works](docs/MAP.md), [design and balance](docs/DESIGN.md).
+More: [how the map works](docs/MAP.md), [design and balance](docs/DESIGN.md), [name, pictures and sound](docs/STORE.md).

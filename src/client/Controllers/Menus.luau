@@ -248,6 +248,25 @@ local function drawRoles()
 		Visible = not alone,
 		Parent = holder,
 	}, { Kit.list(2) })
+	if alone and Hud.canInvite() then
+		local company = new("Frame", {
+			Name = "Company",
+			Position = UDim2.fromOffset(390, 48),
+			Size = UDim2.fromOffset(370, 178),
+			BackgroundTransparency = 1,
+			Parent = holder,
+		})
+		Kit.paragraph(Locale.t("draw.invite"), 19, {
+			Position = UDim2.fromOffset(0, 18),
+			Parent = company,
+		})
+		Kit.button(Locale.t("ui.inviteFriends"), {
+			Name = "Invite",
+			Position = UDim2.fromOffset(0, 84),
+			Size = UDim2.fromOffset(240, 54),
+			Parent = company,
+		}, { color = Color.amber, textColor = Color.ink, size = 21 }, Hud.invite)
+	end
 	local rows = visibleRows(odds)
 	local frames = {}
 	for index, row in rows do
@@ -778,7 +797,7 @@ function Menus.start()
 			Net.fire("Daily", "Board")
 		end
 	end
-	Store.on({ "phase", "daily", "odds" }, drawRoles)
+	Store.on({ "phase", "daily", "odds", "invite" }, drawRoles)
 	Store.on({ "profile" }, drawShop)
 	Store.on({ "daily" }, drawDaily)
 	Store.on({ "phase" }, function()

@@ -5,6 +5,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local SocialService = game:GetService("SocialService")
 local StarterGui = game:GetService("StarterGui")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -55,6 +56,9 @@ local function drawProfile()
 	cashLabel.Text = Locale.number(profile.cash) .. " ¤"
 	if before and before ~= profile.cash then
 		cashLabel.TextColor3 = if profile.cash > before then Color.goodText else Color.badText
+		if profile.cash > before then
+			Sounds.play("cash")
+		end
 		Kit.tween(cashLabel, 1.2, { TextColor3 = Color.text })
 	end
 	rankLabel.Text = Locale.t("rank." .. Progression.Ranks[profile.rank].id)
@@ -183,12 +187,39 @@ end
 
 local lastMenu = ""
 
+-- Friends make this game: they are the ones worth fooling. Roblox shows its own
+-- window with the player's friends; nobody is ever invited without it.
+local invitable = false
+
+function Hud.canInvite(): boolean
+	return invitable
+end
+
+function Hud.invite()
+	pcall(function()
+		SocialService:PromptGameInvite(Players.LocalPlayer)
+	end)
+end
+
+local SPEAKER = { all = "🔊", effects = "🔉", off = "🔇" }
+
+local function nextSound()
+	local profile = Store.profile
+	local current = if profile then profile.settings.sound or "all" else "all"
+	local index = table.find(Sounds.MODES, current) or 1
+	local mode = Sounds.MODES[index % #Sounds.MODES + 1]
+	Sounds.setMode(mode) -- at once; the server only remembers it
+	Net.fire("SetSetting", "sound", mode)
+	Hud.notice(Locale.t("ui.sound." .. mode), "good")
+end
+
 local function drawMenu()
 	local daily = Store.daily ~= nil and (Store.daily.stage == "Playing" or Store.daily.stage == "Verdict")
 	local post = Store.station() ~= nil
 	local free = not post and not daily
 	local shopNews, dailyNews = free and shopHasNews(), free and dailyOpen()
-	local signature = `{daily}{post}{shopNews}{dailyNews}`
+	local sound = if Store.profile then Store.profile.settings.sound or "all" else "all"
+	local signature = `{daily}{post}{shopNews}{dailyNews}{sound}{invitable}`
 	if signature == lastMenu then
 		return
 	end
@@ -213,6 +244,10 @@ local function drawMenu()
 			Net.fire("LeaveStation")
 		end)
 	end
+	if free and invitable then
+		Kit.link(Locale.t("ui.invite"), { LayoutOrder = 8, Parent = menu }, false, Hud.invite)
+	end
+	Kit.link(SPEAKER[sound] or SPEAKER.all, { Name = "Sound", LayoutOrder = 9, Parent = menu }, false, nextSound)
 end
 
 -- ── Posts (guard) and lines (traveler) ──────────────────────────────────────
@@ -490,7 +525,7 @@ local function build()
 	menu = new("Frame", {
 		Name = "Menu",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 10),
+		Position = UDim2.new(0.5, 30, 0, 10), -- the clock is wider than the wallet
 		Size = UDim2.fromOffset(0, 40),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundColor3 = Color.ink,
@@ -665,6 +700,16 @@ function Hud.start()
 			end
 		end
 		drawPosts()
+	end)
+
+	-- some accounts may not send invitations; then there is no button
+	task.spawn(function()
+		local ok, can = pcall(function()
+			return SocialService:CanSendGameInviteAsync(player)
+		end)
+		invitable = ok and can == true
+		drawMenu()
+		Store.Changed:fire("invite")
 	end)
 
 	local last = -1

@@ -124,6 +124,7 @@ local function goodRow(order: number, good: Smuggling.Good, full: boolean, items
 		LayoutOrder = order,
 		Parent = card,
 	}, { color = Color.paper, radius = 10 }, function()
+		Sounds.play("cloth")
 		Net.fire("Pack", "add", good.id)
 	end)
 	button:SetAttribute("Disabled", full)
@@ -189,6 +190,7 @@ local function drawCard(state: Store.TravelerState)
 		if outside then state.capacity else math.max(1, #state.pockets),
 		if canDrop
 			then function(id)
+				Sounds.play("cloth")
 				Net.fire("Pack", "drop", id)
 			end
 			else nil
@@ -235,6 +237,9 @@ local function press()
 end
 
 local function drawSearch(payload: any)
+	if payload and not search.gui.Enabled then
+		Sounds.play("caught")
+	end
 	search.gui.Enabled = payload ~= nil
 	statusLabel.Visible = payload == nil
 	search.armed = false
@@ -313,7 +318,7 @@ local function drawSearch(payload: any)
 			LayoutOrder = 4,
 			Parent = panel,
 		})
-		Sounds.play(if result == "hidden" then "good" else "bad")
+		Sounds.play(if result == "hidden" then "cloth" else "bad")
 		return
 	end
 	search.marker = pointer

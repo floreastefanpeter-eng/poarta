@@ -883,7 +883,7 @@ function Inspect.start()
 		if newest and newest.id > heard then
 			heard = newest.id
 			if newest.station == Store.station() then
-				Sounds.play("next")
+				Sounds.play("tip")
 			end
 		end
 	end)
