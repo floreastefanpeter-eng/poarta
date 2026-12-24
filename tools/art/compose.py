@@ -72,7 +72,7 @@ icon()
 picture("gate.jpg", "1_title.jpg", [dict(text=name, y=205, size=250)])
 picture("behind.jpg", "2_smuggler.jpg", [dict(text="DON'T GET CAUGHT!", y=150, size=190, color=GOLD, tilt=-2)])
 picture("line.jpg", "3_friends.jpg", [
-    dict(text="ONE GUARDS.", y=120, size=150, tilt=1.5),
+    dict(text="ONE GUARD.", y=120, size=150, tilt=1.5),
     dict(text="THE REST SNEAK IN!", y=275, size=170, color=GOLD, tilt=1.5),
 ])
 if (renders / "desk.jpg").exists():
